@@ -1,0 +1,171 @@
+@import "tailwindcss";
+
+/*
+ * Camera-body palette: a cream enamel top plate, warm-white paper,
+ * beige leatherette and dark-brown metal. One signal colour (amber) is
+ * reserved for the LCD readouts and the active film.
+ */
+@theme {
+  --color-paper: #fbf8f1;
+  --color-cream: #f2ead9;
+  --color-beige: #e3d5bb;
+  --color-sand: #cbb795;
+  --color-umber: #8a6a4d;
+  --color-brown: #5a3f2c;
+  --color-espresso: #2b1d14;
+  --color-night: #1a120c;
+  --color-amber: #e58a2e;
+  --color-amber-soft: #f6c48a;
+  --color-danger: #b8432f;
+
+  --font-sans: "Archivo", "IBM Plex Sans Thai", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-thai: "IBM Plex Sans Thai", "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  --animate-curtain: curtain 260ms cubic-bezier(0.6, 0, 0.3, 1) both;
+  --animate-flash: flash 300ms ease-out both;
+  --animate-focus: focusring 900ms ease-out both;
+  --animate-rise: rise 220ms ease-out both;
+  --animate-fade: fade 180ms ease-out both;
+}
+
+@keyframes curtain {
+  0% { transform: scaleY(0); }
+  45% { transform: scaleY(1); }
+  60% { transform: scaleY(1); }
+  100% { transform: scaleY(0); }
+}
+@keyframes flash {
+  0% { opacity: 0.55; }
+  100% { opacity: 0; }
+}
+@keyframes focusring {
+  0% { transform: translate(-50%, -50%) scale(1.5); opacity: 0; }
+  20% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+}
+@keyframes rise {
+  from { transform: translateY(16px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+html {
+  background: var(--color-beige);
+  color: var(--color-espresso);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  background: var(--color-beige);
+  overscroll-behavior: none;
+  touch-action: manipulation;
+}
+button {
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+button:focus-visible,
+input:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid var(--color-amber);
+  outline-offset: 2px;
+}
+
+/* Leatherette texture for the camera body */
+.leather {
+  background-color: var(--color-espresso);
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1.2px),
+    radial-gradient(rgba(0, 0, 0, 0.25) 1px, transparent 1.4px);
+  background-size: 5px 5px, 7px 7px;
+  background-position: 0 0, 2px 3px;
+}
+
+/* Enamel top plate */
+.plate {
+  background: linear-gradient(180deg, #fbf6ea 0%, #efe5d1 100%);
+  box-shadow: inset 0 -1px 0 rgba(90, 63, 44, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.engraved {
+  font-family: var(--font-sans);
+  font-stretch: 112%;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.lcd {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-amber-soft);
+  text-shadow: 0 0 6px rgba(229, 138, 46, 0.55);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Range sliders styled like a fine-pitch dial */
+input[type="range"].dial {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  background: transparent;
+}
+input[type="range"].dial::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--color-sand), var(--color-sand));
+}
+input[type="range"].dial::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--color-sand);
+}
+input[type="range"].dial::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -9.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fffaf0, #e7dcc6 60%, #cbb795);
+  border: 1px solid rgba(43, 29, 20, 0.45);
+  box-shadow: 0 1px 3px rgba(43, 29, 20, 0.35);
+}
+input[type="range"].dial::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fffaf0, #e7dcc6 60%, #cbb795);
+  border: 1px solid rgba(43, 29, 20, 0.45);
+}
+
+.thai {
+  font-family: var(--font-thai);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}

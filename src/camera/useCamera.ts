@@ -1,0 +1,309 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+export type CameraStatus =
+  | "idle"
+  | "requesting"
+  | "ready"
+  | "denied"
+  | "notfound"
+  | "inuse"
+  | "insecure"
+  | "unsupported"
+  | "error";
+
+export type Facing = "environment" | "user";
+
+interface Range {
+  min: number;
+  max: number;
+  step: number;
+}
+
+export interface CameraCaps {
+  zoom: Range | null;
+  exposure: Range | null;
+  focusModes: string[];
+  focusDistance: Range | null;
+  pointsOfInterest: boolean;
+}
+
+/** Image-capture constraints that lib.dom does not type yet. */
+interface ExtendedCaps extends MediaTrackCapabilities {
+  zoom?: Range;
+  exposureCompensation?: Range;
+  exposureMode?: string[];
+  focusMode?: string[];
+  focusDistance?: Range;
+  pointsOfInterest?: unknown;
+}
+type ExtConstraint = MediaTrackConstraintSet & Record<string, unknown>;
+
+const NO_CAPS: CameraCaps = { zoom: null, exposure: null, focusModes: [], focusDistance: null, pointsOfInterest: false };
+
+const MESSAGES: Record<Exclude<CameraStatus, "idle" | "requesting" | "ready">, string> = {
+  denied: "เบราว์เซอร์ไม่ได้รับอนุญาตให้ใช้กล้อง กดไอคอนแม่กุญแจหรือ “aA” ที่แถบที่อยู่ เลือกอนุญาตกล้อง แล้วกดลองอีกครั้ง",
+  notfound: "ไม่พบกล้องบนอุปกรณ์นี้",
+  inuse: "กล้องกำลังถูกใช้งานโดยแอปหรือแท็บอื่น ปิดแอปนั้นแล้วกดลองอีกครั้ง",
+  insecure: "กล้องใช้ได้เฉพาะเมื่อเปิดเว็บผ่าน HTTPS (หรือ localhost) เท่านั้น",
+  unsupported: "เบราว์เซอร์นี้ไม่รองรับการเข้าถึงกล้อง ลองใช้ Safari หรือ Chrome เวอร์ชันล่าสุด",
+  error: "เปิดกล้องไม่สำเร็จ",
+};
+
+export function cameraMessage(s: CameraStatus, detail?: string) {
+  if (s === "idle" || s === "requesting" || s === "ready") return "";
+  return detail && s === "error" ? `${MESSAGES.error}: ${detail}` : MESSAGES[s];
+}
+
+function classify(err: unknown): CameraStatus {
+  const name = (err as DOMException)?.name ?? "";
+  if (name === "NotAllowedError" || name === "SecurityError" || name === "PermissionDeniedError") return "denied";
+  if (name === "NotFoundError" || name === "DevicesNotFoundError" || name === "OverconstrainedError") return "notfound";
+  if (name === "NotReadableError" || name === "TrackStartError" || name === "AbortError") return "inuse";
+  return "error";
+}
+
+export function useCamera(videoRef: { current: HTMLVideoElement | null }) {
+  const [status, setStatus] = useState<CameraStatus>("idle");
+  const [detail, setDetail] = useState<string>("");
+  const [facing, setFacing] = useState<Facing>("environment");
+  const [caps, setCaps] = useState<CameraCaps>(NO_CAPS);
+  const [deviceCount, setDeviceCount] = useState(0);
+  const [resolution, setResolution] = useState<{ w: number; h: number } | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const facingRef = useRef<Facing>("environment");
+  const reqId = useRef(0);
+  const wantRunning = useRef(false);
+
+  const stop = useCallback(() => {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
+  }, [videoRef]);
+
+  const track = () => streamRef.current?.getVideoTracks()[0] ?? null;
+
+  const start = useCallback(
+    async (want: Facing = facingRef.current) => {
+      wantRunning.current = true;
+      if (!window.isSecureContext) {
+        setStatus("insecure");
+        return;
+      }
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setStatus("unsupported");
+        return;
+      }
+      const id = ++reqId.current;
+      setStatus("requesting");
+      stop();
+      const ideal = {
+        facingMode: { ideal: want },
+        width: { ideal: 1920 },
+        height: { ideal: 1440 },
+        frameRate: { ideal: 30, max: 30 },
+      };
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: ideal, audio: false });
+      } catch (e) {
+        const kind = classify(e);
+        // Retry with the loosest constraints before giving up on "not found".
+        if (kind === "notfound" || kind === "error") {
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          } catch (e2) {
+            if (id !== reqId.current) return;
+            setStatus(classify(e2));
+            setDetail((e2 as Error)?.message ?? "");
+            return;
+          }
+        } else {
+          if (id !== reqId.current) return;
+          setStatus(kind);
+          setDetail((e as Error)?.message ?? "");
+          return;
+        }
+      }
+      if (id !== reqId.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      streamRef.current = stream;
+      facingRef.current = want;
+      setFacing(want);
+      const v = videoRef.current;
+      if (v) {
+        v.srcObject = stream;
+        v.muted = true;
+        v.playsInline = true;
+        try {
+          await v.play();
+        } catch {
+          /* autoplay with muted+playsInline should succeed; ignore */
+        }
+        if (!v.videoWidth) {
+          await new Promise<void>((r) => {
+            const done = () => r();
+            v.addEventListener("loadedmetadata", done, { once: true });
+            setTimeout(done, 1500);
+          });
+        }
+        setResolution({ w: v.videoWidth, h: v.videoHeight });
+      }
+      const t = stream.getVideoTracks()[0];
+      const c = ((t.getCapabilities?.() ?? {}) as ExtendedCaps) || {};
+      const nextCaps: CameraCaps = {
+        zoom: c.zoom && c.zoom.max > c.zoom.min ? c.zoom : null,
+        exposure:
+          c.exposureCompensation && c.exposureCompensation.max > c.exposureCompensation.min
+            ? c.exposureCompensation
+            : null,
+        focusModes: c.focusMode ?? [],
+        focusDistance: c.focusDistance && c.focusDistance.max > c.focusDistance.min ? c.focusDistance : null,
+        pointsOfInterest: "pointsOfInterest" in c,
+      };
+      setCaps(nextCaps);
+      if (nextCaps.focusModes.includes("continuous")) {
+        t.applyConstraints({ advanced: [{ focusMode: "continuous" } as ExtConstraint] }).catch(() => {});
+      }
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        setDeviceCount(devices.filter((d) => d.kind === "videoinput").length);
+      } catch {
+        setDeviceCount(1);
+      }
+      t.addEventListener("ended", () => {
+        if (streamRef.current?.getVideoTracks()[0] === t) {
+          setStatus("error");
+          setDetail("กล้องถูกตัดการเชื่อมต่อ");
+        }
+      });
+      setDetail("");
+      setStatus("ready");
+    },
+    [stop, videoRef],
+  );
+
+  const flip = useCallback(() => start(facingRef.current === "environment" ? "user" : "environment"), [start]);
+
+  const pause = useCallback(() => {
+    wantRunning.current = false;
+    reqId.current++;
+    stop();
+    setStatus("idle");
+  }, [stop]);
+
+  /** Hardware zoom. Returns false if the device can't, so the caller can use digital zoom. */
+  const setZoom = useCallback(async (z: number) => {
+    const t = track();
+    if (!t || !caps.zoom) return false;
+    const v = Math.min(caps.zoom.max, Math.max(caps.zoom.min, z));
+    try {
+      await t.applyConstraints({ advanced: [{ zoom: v } as ExtConstraint] });
+      return true;
+    } catch {
+      return false;
+    }
+  }, [caps.zoom]);
+
+  /** Hardware exposure compensation. Returns false if unsupported. */
+  const setExposure = useCallback(async (ev: number) => {
+    const t = track();
+    if (!t || !caps.exposure) return false;
+    const v = Math.min(caps.exposure.max, Math.max(caps.exposure.min, ev));
+    try {
+      await t.applyConstraints({ advanced: [{ exposureMode: "continuous", exposureCompensation: v } as ExtConstraint] });
+      return true;
+    } catch {
+      return false;
+    }
+  }, [caps.exposure]);
+
+  /** Tap-to-focus at normalised point. Returns how it was handled. */
+  const focusAt = useCallback(
+    async (x: number, y: number): Promise<"point" | "refocus" | "auto"> => {
+      const t = track();
+      if (!t) return "auto";
+      const modes = caps.focusModes;
+      try {
+        if (caps.pointsOfInterest) {
+          const mode = modes.includes("single-shot") ? "single-shot" : modes.includes("continuous") ? "continuous" : undefined;
+          await t.applyConstraints({
+            advanced: [{ pointsOfInterest: [{ x, y }], ...(mode ? { focusMode: mode } : {}) } as ExtConstraint],
+          });
+          return "point";
+        }
+        if (modes.includes("single-shot")) {
+          await t.applyConstraints({ advanced: [{ focusMode: "single-shot" } as ExtConstraint] });
+          return "refocus";
+        }
+        if (modes.includes("continuous")) {
+          await t.applyConstraints({ advanced: [{ focusMode: "continuous" } as ExtConstraint] });
+          return "refocus";
+        }
+      } catch {
+        /* device refused, fall back to its own AF */
+      }
+      return "auto";
+    },
+    [caps.focusModes, caps.pointsOfInterest],
+  );
+
+  /** Manual focus distance; pass null to return to autofocus. */
+  const setFocusDistance = useCallback(
+    async (d: number | null) => {
+      const t = track();
+      if (!t) return false;
+      try {
+        if (d === null) {
+          if (caps.focusModes.includes("continuous"))
+            await t.applyConstraints({ advanced: [{ focusMode: "continuous" } as ExtConstraint] });
+          return true;
+        }
+        if (!caps.focusDistance || !caps.focusModes.includes("manual")) return false;
+        await t.applyConstraints({ advanced: [{ focusMode: "manual", focusDistance: d } as ExtConstraint] });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [caps.focusDistance, caps.focusModes],
+  );
+
+  // Release the camera when the tab is hidden; resume when it returns.
+  useEffect(() => {
+    const onVis = () => {
+      if (document.hidden) {
+        if (streamRef.current) {
+          reqId.current++;
+          stop();
+          setStatus("idle");
+        }
+      } else if (wantRunning.current && !streamRef.current) {
+        start(facingRef.current);
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [start, stop]);
+
+  useEffect(() => () => stop(), [stop]);
+
+  return {
+    status,
+    message: cameraMessage(status, detail),
+    facing,
+    caps,
+    resolution,
+    canFlip: deviceCount !== 1,
+    start,
+    pause,
+    flip,
+    setZoom,
+    setExposure,
+    focusAt,
+    setFocusDistance,
+  };
+}
+
+export type Camera = ReturnType<typeof useCamera>;
