@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Aperture, CameraOff, Flashlight, ImagePlus, Images, RefreshCw, SlidersHorizontal, SwitchCamera, Volume2, VolumeX, Film, Zap, ZapOff } from "lucide-react";
+import type { CSSProperties } from "react";
+import { skinFor } from "../film/skins";
 import { useCamera } from "../camera/useCamera";
 import { haptic, playShutter, unlockAudio } from "../camera/shutterSound";
 import { Viewfinder } from "./Viewfinder";
@@ -129,6 +131,16 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
     const stops = [min < 1 ? min : 1, 2, 3, 5].filter((v) => v >= min && v <= max);
     return [...new Set(stops.map((v) => Math.round(v * 10) / 10))];
   }, [cam.caps.zoom]);
+
+  const skin = useMemo(() => skinFor(preset.maker), [preset.maker]);
+  const stepZoom = useCallback(
+    (dir: 1 | -1) => {
+      const stops = [...zoomStops].sort((a, b) => a - b);
+      const next = dir > 0 ? stops.find((z) => z > zoom + 0.05) ?? stops[stops.length - 1] : [...stops].reverse().find((z) => z < zoom - 0.05) ?? stops[0];
+      applyZoom(next);
+    },
+    [zoomStops, zoom, applyZoom],
+  );
 
   const preview: DevelopSettings = useMemo(
     () => ({
@@ -271,147 +283,81 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
   const manualFocus = !!cam.caps.focusDistance && cam.caps.focusModes.includes("manual");
   const focusLabel = mf !== null ? "MF" : cam.caps.pointsOfInterest || cam.caps.focusModes.length ? "AF-S" : "AF";
 
+  const ringPct = Math.min(100, Math.round((roll.shot / Math.max(1, roll.size)) * 100));
+  const flashLabel = { off: "OFF", auto: "AUTO", on: "ON", torch: "TORCH" }[flashShown];
+  const lensIdx = Math.max(0, cam.lenses.findIndex((l) => l.id === cam.lensId));
+  const showLens = cam.status === "ready" && cam.facing === "environment" && !cam.photoMode && cam.lenses.length > 1;
+
   return (
-    <div className="mx-auto flex h-full w-full max-w-[560px] flex-col bg-cream">
+    <div className="sk-root mx-auto flex h-full w-full max-w-[560px] flex-col" style={skin.vars as CSSProperties} data-skin={skin.id}>
       <video ref={videoRef} className="pointer-events-none absolute left-0 top-0 h-px w-px opacity-0" playsInline muted autoPlay aria-hidden="true" />
 
-      {/* Top plate */}
-      <header className="plate relative z-10 px-[max(16px,env(safe-area-inset-left))] pb-2 pt-[calc(10px+env(safe-area-inset-top))]">
+      {/* Top plate: film ring, maker wordmark, frame counter */}
+      <header className="sk-top relative z-10 px-[max(16px,env(safe-area-inset-left))] pb-2.5 pt-[calc(10px+env(safe-area-inset-top))]">
         <div className="flex items-center gap-3">
+          <div
+            className="sk-ring"
+            style={{ background: `conic-gradient(var(--sk-accent) ${ringPct}%, rgba(0,0,0,.28) 0)` }}
+            aria-label={`ฟิล์ม ${preset.name} ใช้ไป ${roll.shot} จาก ${roll.size} ภาพ`}
+          >
+            <span>{preset.iso ?? "—"}</span>
+          </div>
           <div className="min-w-0 flex-1">
-            <div className="text-[15px] font-extrabold leading-none tracking-[0.24em] text-espresso [font-stretch:125%]">FILM STUDIO</div>
-            <div className="engraved mt-1 truncate text-[8.5px] text-umber">
+            <div className="sk-wordmark truncate" style={{ letterSpacing: `${skin.tracking}em` }} data-testid="brand">
+              {skin.wordmark}
+            </div>
+            <div className="engraved mt-1 truncate text-[8.5px] opacity-70" data-testid="film-name">
               {preset.maker} {preset.name} · {preset.kind}
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setPrefs({ ...prefs, sound: !prefs.sound })}
-            className="flex h-9 w-9 items-center justify-center rounded-full text-brown hover:bg-beige"
-            aria-label={prefs.sound ? "ปิดเสียงชัตเตอร์" : "เปิดเสียงชัตเตอร์"}
-            aria-pressed={prefs.sound}
-          >
-            {prefs.sound ? <Volume2 size={18} strokeWidth={1.75} /> : <VolumeX size={18} strokeWidth={1.75} />}
-          </button>
-          <button
-            type="button"
-            onClick={() => setFxOpen(true)}
-            className="flex h-9 items-center gap-1.5 rounded-full border border-sand px-3 text-espresso hover:bg-beige"
-            aria-label="เอฟเฟกต์ฟิล์มและการตั้งค่าม้วน"
-            data-testid="fx-button"
-          >
-            <SlidersHorizontal size={15} strokeWidth={1.75} />
-            <span className="engraved text-[10px] font-semibold">FX</span>
-          </button>
           {/* Frame counter window */}
-          <div className="leather flex h-11 min-w-[64px] flex-col items-center justify-center rounded-md px-2 shadow-inner" aria-label={`ถ่ายไปแล้ว ${roll.shot} จาก ${roll.size} ภาพ`}>
+          <div className="sk-lcd flex h-11 min-w-[64px] flex-col items-center justify-center rounded-md px-2" aria-label={`ถ่ายไปแล้ว ${roll.shot} จาก ${roll.size} ภาพ`}>
             <div className="lcd text-xl font-semibold leading-none" data-testid="frame-counter">
               {String(roll.shot).padStart(2, "0")}
             </div>
             <div className="font-mono text-[8px] leading-none text-sand">/{roll.size} EXP</div>
           </div>
         </div>
-        {/* Data strip */}
-        <div className="mt-2 flex items-center gap-x-3 font-mono text-[10px] tabular-nums text-brown" data-testid="data-strip">
-          <span className="flex items-center gap-1.5">
-            <span className={`h-1.5 w-1.5 rounded-full ${statusColor}`} />
-            <span data-testid="camera-status">{statusLabel}</span>
-          </span>
-          <span>ISO {preset.iso ?? "AUTO"}</span>
-          <span>EV {formatEV(prefs.ev)}</span>
-          <span>{zoom.toFixed(1)}×</span>
-          <span>{focusLabel}</span>
-          {cam.resolution && <span className="ml-auto hidden text-umber min-[380px]:inline">{cam.resolution.w}×{cam.resolution.h}</span>}
-        </div>
       </header>
 
-      {/* Viewfinder */}
-      <main className="leather relative min-h-0 flex-1 px-3 py-3">
-        <div className="relative h-full w-full overflow-hidden rounded-xl bg-night shadow-[inset_0_0_0_1px_rgba(0,0,0,.6),inset_0_0_24px_rgba(0,0,0,.7)]">
-          <Viewfinder
-            video={videoEl}
-            live={active && cam.status === "ready"}
-            settings={preview}
-            digitalZoom={digitalZoom}
-            mirror={mirror}
-            onFocus={onFocus}
-            onPinchStart={() => (pinchBase.current = zoom)}
-            onPinch={(s) => applyZoom(pinchBase.current * s)}
-            shotKey={shotKey}
-            imageOverlay={
-              cam.status === "ready" ? (
-                <>
-                  <div className="absolute inset-[6%]">
-                    {["left-0 top-0 border-l border-t", "right-0 top-0 border-r border-t", "left-0 bottom-0 border-l border-b", "right-0 bottom-0 border-r border-b"].map((c) => (
-                      <span key={c} className={`absolute h-5 w-5 border-paper/70 ${c}`} />
-                    ))}
-                  </div>
-                  {prefs.effects.date && (
-                    <div className="lcd absolute bottom-[8%] right-[8%] text-sm font-semibold italic text-amber-soft/90">{formatDateStamp(Date.now())}</div>
-                  )}
-                </>
-              ) : null
-            }
-          >
-            {/* Flash: off / auto / on / torch (front camera: screen flash) */}
-            {flashAvailable && (
-              <button
-                type="button"
-                data-testid="flash-button"
-                data-flash={flashShown}
-                onPointerDown={(e) => e.stopPropagation()}
-                onPointerUp={(e) => e.stopPropagation()}
-                onClick={() => setFlash(flashModes[(flashModes.indexOf(flashShown) + 1) % flashModes.length])}
-                className={`absolute right-3 top-3 flex h-8 items-center gap-1.5 rounded-full px-3 font-mono text-[11px] font-semibold backdrop-blur-sm ${
-                  flashShown === "off" ? "bg-night/55 text-cream" : "bg-amber text-espresso"
-                }`}
-                aria-label={`แฟลช: ${{ off: "ปิด", auto: "อัตโนมัติ", on: "เปิดทุกภาพ", torch: "ไฟค้าง" }[flashShown]}`}
-              >
-                {flashShown === "off" ? <ZapOff size={14} strokeWidth={2} /> : flashShown === "torch" ? <Flashlight size={14} strokeWidth={2} /> : <Zap size={14} strokeWidth={2} />}
-                {{ off: "OFF", auto: "AUTO", on: "ON", torch: "TORCH" }[flashShown]}
-              </button>
-            )}
-            {/* Rear lens switch: main / ultra-wide / tele, like the stock camera app */}
-            {cam.status === "ready" && cam.facing === "environment" && !cam.photoMode && cam.lenses.length > 1 && (
-              <button
-                type="button"
-                data-testid="lens-button"
-                onPointerDown={(e) => e.stopPropagation()}
-                onPointerUp={(e) => e.stopPropagation()}
-                onClick={() => {
-                  const i = cam.lenses.findIndex((l) => l.id === cam.lensId);
-                  const next = cam.lenses[(i + 1) % cam.lenses.length];
-                  setZoomState(1);
-                  void cam.selectLens(next.id);
-                }}
-                className="thai absolute left-3 top-3 rounded-full bg-night/55 px-3 py-1.5 font-mono text-[11px] font-semibold text-cream backdrop-blur-sm"
-                aria-label="สลับเลนส์กล้องหลัง"
-              >
-                เลนส์ {Math.max(0, cam.lenses.findIndex((l) => l.id === cam.lensId)) + 1}/{cam.lenses.length}
-              </button>
-            )}
-            {/* Zoom chips */}
+      {/* Screen in its bezel */}
+      <main className="relative min-h-0 flex-1 px-3 pt-3">
+        <div className="sk-bezel h-full w-full">
+          <div className="sk-screen relative h-full w-full overflow-hidden bg-black shadow-[inset_0_0_0_1px_rgba(0,0,0,.6),inset_0_0_24px_rgba(0,0,0,.7)]">
+            <Viewfinder
+              video={videoEl}
+              live={active && cam.status === "ready"}
+              settings={preview}
+              digitalZoom={digitalZoom}
+              mirror={mirror}
+              onFocus={onFocus}
+              onPinchStart={() => (pinchBase.current = zoom)}
+              onPinch={(s) => applyZoom(pinchBase.current * s)}
+              shotKey={shotKey}
+              imageOverlay={
+                cam.status === "ready" ? (
+                  <>
+                    <div className="absolute inset-[6%]">
+                      {["left-0 top-0 border-l border-t", "right-0 top-0 border-r border-t", "left-0 bottom-0 border-l border-b", "right-0 bottom-0 border-r border-b"].map((c) => (
+                        <span key={c} className={`absolute h-5 w-5 border-paper/70 ${c}`} />
+                      ))}
+                    </div>
+                    {prefs.effects.date && (
+                      <div className="lcd absolute bottom-[8%] right-[8%] text-sm font-semibold italic text-amber-soft/90">{formatDateStamp(Date.now())}</div>
+                    )}
+                  </>
+                ) : null
+              }
+            >
+            {/* Status + focus mode */}
+            <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-2 rounded-full bg-black/50 px-2.5 py-1 font-mono text-[10px] font-semibold tabular-nums text-white/90 backdrop-blur-sm">
+              <span className={`h-1.5 w-1.5 rounded-full ${statusColor}`} />
+              <span data-testid="camera-status">{statusLabel}</span>
+              <span className="opacity-60">{focusLabel}</span>
+            </div>
             {cam.status === "ready" && (
-              <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1.5 rounded-full bg-night/55 p-1 backdrop-blur-sm" data-testid="zoom-chips">
-                {zoomStops.map((z) => {
-                  const on = Math.abs(zoom - z) < 0.05;
-                  return (
-                    <button
-                      key={z}
-                      type="button"
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onPointerUp={(e) => e.stopPropagation()}
-                      onClick={() => applyZoom(z)}
-                      className={`h-8 min-w-8 rounded-full px-2 font-mono text-[11px] font-semibold tabular-nums transition ${
-                        on ? "bg-paper text-espresso" : "text-cream hover:bg-paper/15"
-                      }`}
-                      aria-label={`ซูม ${z} เท่า`}
-                      aria-pressed={on}
-                    >
-                      {on ? `${zoom.toFixed(1)}×` : `${z}`}
-                    </button>
-                  );
-                })}
+              <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-black/50 px-3 py-1 font-mono text-[11px] font-semibold tabular-nums text-white/90 backdrop-blur-sm" data-testid="zoom-readout">
+                {zoom.toFixed(1)}×
               </div>
             )}
             {/* Manual focus */}
@@ -516,33 +462,111 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
               </div>
             )}
           </Viewfinder>
+          </div>
         </div>
       </main>
 
-      {/* Lower body */}
-      <section className="plate px-0 pb-[calc(10px+env(safe-area-inset-bottom))] pt-2">
-        <div className="px-[max(16px,env(safe-area-inset-left))]">
+      {/* Button row under the screen */}
+      <div className="flex items-center justify-between gap-2 px-[max(16px,env(safe-area-inset-left))] pb-2 pt-2.5">
+        <div className="flex items-center gap-2">
+          {flashAvailable && (
+            <button
+              type="button"
+              className="sk-icon"
+              data-testid="flash-button"
+              data-flash={flashShown}
+              data-active={flashShown !== "off"}
+              onClick={() => setFlash(flashModes[(flashModes.indexOf(flashShown) + 1) % flashModes.length])}
+              aria-label={`แฟลช: ${{ off: "ปิด", auto: "อัตโนมัติ", on: "เปิดทุกภาพ", torch: "ไฟค้าง" }[flashShown]}`}
+            >
+              {flashShown === "off" ? <ZapOff size={16} strokeWidth={2} /> : flashShown === "torch" ? <Flashlight size={16} strokeWidth={2} /> : <Zap size={16} strokeWidth={2} />}
+              {flashLabel}
+            </button>
+          )}
+          {showLens && (
+            <button
+              type="button"
+              className="sk-icon thai"
+              data-testid="lens-button"
+              onClick={() => {
+                const next = cam.lenses[(lensIdx + 1) % cam.lenses.length];
+                setZoomState(1);
+                void cam.selectLens(next.id);
+              }}
+              aria-label="สลับเลนส์กล้องหลัง"
+            >
+              เลนส์ {lensIdx + 1}/{cam.lenses.length}
+            </button>
+          )}
+          <button
+            type="button"
+            className="sk-icon"
+            onClick={() => {
+              setZoomState(1);
+              void cam.flip();
+            }}
+            disabled={!cam.canFlip || cam.status === "requesting"}
+            aria-label={cam.facing === "user" ? "สลับเป็นกล้องหลัง" : "สลับเป็นกล้องหน้า"}
+            data-testid="flip-button"
+          >
+            <SwitchCamera size={18} strokeWidth={1.75} />
+          </button>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="sk-icon"
+            onClick={() => setPrefs({ ...prefs, sound: !prefs.sound })}
+            aria-label={prefs.sound ? "ปิดเสียงชัตเตอร์" : "เปิดเสียงชัตเตอร์"}
+            aria-pressed={prefs.sound}
+          >
+            {prefs.sound ? <Volume2 size={18} strokeWidth={1.75} /> : <VolumeX size={18} strokeWidth={1.75} />}
+          </button>
+          <button type="button" className="sk-icon" onClick={() => setFxOpen(true)} aria-label="เอฟเฟกต์ฟิล์มและการตั้งค่าม้วน" data-testid="fx-button">
+            <SlidersHorizontal size={16} strokeWidth={1.75} />
+            MENU
+          </button>
+        </div>
+      </div>
+
+      {/* Control plate: readouts, EV scale, film canisters, shutter */}
+      <section className="sk-plate rounded-t-[26px] px-0 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3.5">
+        <div className="flex gap-4 px-[max(20px,env(safe-area-inset-left))]" data-testid="data-strip">
+          <div className="sk-readout">
+            <span className="v">AUTO</span>
+            <span className="k">SS</span>
+          </div>
+          <div className="sk-readout">
+            <span className="v" data-testid="ev-value">
+              {formatEV(prefs.ev)}
+            </span>
+            <span className="k">EV{hwExposure ? " · SENSOR" : ""}</span>
+          </div>
+          <div className="sk-readout">
+            <span className="v">{preset.iso ?? "AUTO"}</span>
+            <span className="k">ISO</span>
+          </div>
+          <div className="sk-readout">
+            <span className="v">{zoom.toFixed(1)}×</span>
+            <span className="k">ZOOM</span>
+          </div>
+        </div>
+        <div className="mt-2.5 px-[max(20px,env(safe-area-inset-left))]">
           <ExposureDial value={prefs.ev} onChange={(ev) => setPrefs({ ...prefs, ev })} sound={prefs.sound} hardware={hwExposure} />
         </div>
         <div className="mt-1">
-          <PresetStrip value={prefs.preset} onChange={(id) => setPrefs({ ...prefs, preset: id })} />
+          <PresetStrip value={prefs.preset} onChange={(id) => setPrefs({ ...prefs, preset: id })} tone={skin.light ? "light" : "dark"} />
         </div>
         <div className="mt-2 flex items-center justify-between px-[max(24px,env(safe-area-inset-left))]">
           <button
             type="button"
             onClick={onOpenGallery}
-            className="relative h-14 w-14 overflow-hidden rounded-lg border-2 border-espresso bg-beige shadow-md"
+            className="relative h-14 w-14 overflow-hidden rounded-2xl border border-[var(--sk-line)] bg-black/30 shadow-md"
             aria-label={`คลังภาพ (${photoCount} ภาพ)`}
             data-testid="gallery-button"
           >
-            {thumbUrl ? (
-              <img src={thumbUrl} alt="" className="h-full w-full object-cover" />
-            ) : (
-              <Images className="mx-auto text-umber" size={22} strokeWidth={1.5} />
-            )}
-            {photoCount > 0 && (
-              <span className="absolute bottom-0.5 right-0.5 rounded bg-espresso/85 px-1 font-mono text-[9px] leading-tight text-cream">{photoCount}</span>
-            )}
+            {thumbUrl ? <img src={thumbUrl} alt="" className="h-full w-full object-cover" /> : <Images className="sk-dim mx-auto" size={22} strokeWidth={1.5} />}
+            {photoCount > 0 && <span className="absolute bottom-0.5 right-0.5 rounded bg-black/70 px-1 font-mono text-[9px] leading-tight text-white">{photoCount}</span>}
           </button>
 
           <div
@@ -556,6 +580,7 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
             type="button"
             data-shutter="1"
             data-testid="shutter"
+            data-finish={skin.shutter}
             onPointerDown={() => setPressed(true)}
             onPointerUp={() => setPressed(false)}
             onPointerLeave={() => setPressed(false)}
@@ -563,36 +588,22 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
             disabled={cam.status !== "ready" || rollFull}
             aria-label="ถ่ายภาพ"
             aria-busy={winding}
-            className="group relative flex h-[84px] w-[84px] items-center justify-center rounded-full disabled:opacity-50"
-            style={{
-              background: "repeating-conic-gradient(from 0deg, #3b2a1e 0deg 4deg, #22170f 4deg 8deg)",
-              boxShadow: "0 4px 10px rgba(43,29,20,.45), inset 0 0 0 2px rgba(0,0,0,.4)",
-            }}
+            className="sk-shutter disabled:opacity-50"
           >
-            <span
-              className={`flex h-[64px] w-[64px] items-center justify-center rounded-full transition-transform duration-75 ${pressed ? "scale-[0.92]" : ""}`}
-              style={{
-                background: "radial-gradient(circle at 38% 30%, #fffaf0 0%, #efe4cf 45%, #cdb994 100%)",
-                boxShadow: pressed ? "inset 0 3px 8px rgba(43,29,20,.45)" : "0 2px 4px rgba(0,0,0,.35), inset 0 -3px 6px rgba(90,63,44,.25)",
-              }}
-            >
-              <span className={`h-3 w-3 rounded-full ${winding ? "animate-pulse bg-amber" : "bg-danger/80"}`} />
-            </span>
+            <span className="sk-knob" style={{ transform: pressed ? "scale(.94)" : undefined, filter: pressed ? "brightness(.9)" : undefined }} />
+            <span className={`absolute h-2.5 w-2.5 rounded-full ${winding ? "animate-pulse bg-amber" : "bg-[var(--sk-accent)]"}`} style={{ boxShadow: "0 0 0 2px rgba(0,0,0,.25)" }} />
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setZoomState(1);
-              void cam.flip();
-            }}
-            disabled={!cam.canFlip || cam.status === "requesting"}
-            className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-espresso/80 text-espresso shadow-md disabled:opacity-40"
-            aria-label={cam.facing === "user" ? "สลับเป็นกล้องหลัง" : "สลับเป็นกล้องหน้า"}
-            data-testid="flip-button"
-          >
-            <SwitchCamera size={22} strokeWidth={1.5} />
-          </button>
+          {/* Zoom rocker */}
+          <div className="sk-rocker" data-testid="zoom-rocker">
+            <button type="button" data-testid="zoom-tele" onClick={() => stepZoom(1)} disabled={cam.status !== "ready"} aria-label="ซูมเข้า (T)">
+              T
+            </button>
+            <i />
+            <button type="button" data-testid="zoom-wide" onClick={() => stepZoom(-1)} disabled={cam.status !== "ready"} aria-label="ซูมออก (W)">
+              W
+            </button>
+          </div>
         </div>
       </section>
 

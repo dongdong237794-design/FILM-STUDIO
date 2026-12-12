@@ -83,13 +83,14 @@ ok(ev0 !== ev1 && ev1.includes("⅔"), "exposure dial changes EV in 1/3 stops", 
 await page.keyboard.press("Home");
 ok((await page.textContent('[data-testid="ev-value"]')) === "±0", "exposure dial resets to ±0");
 
-const chips = page.locator('[data-testid="zoom-chips"] button');
-ok((await chips.count()) >= 2, "zoom chips rendered", `(${await chips.count()})`);
-await chips.nth(1).click();
+ok((await page.locator('[data-testid="zoom-tele"]').count()) === 1 && (await page.locator('[data-testid="zoom-wide"]').count()) === 1, "zoom rocker (T / W) rendered");
+await page.click('[data-testid="zoom-tele"]');
 await sleep(200);
 const zoomText = await page.locator('[data-testid="data-strip"]').textContent();
-ok(/2\.0×/.test(zoomText), "zoom 2× applied", `(${zoomText.trim().slice(0, 60)})`);
-await chips.nth(0).click();
+ok(/2\.0×/.test(zoomText), "zoom 2× applied (T)", `(${zoomText.trim().slice(0, 60)})`);
+await page.click('[data-testid="zoom-wide"]');
+await sleep(200);
+ok(/1\.0×/.test(await page.locator('[data-testid="data-strip"]').textContent()), "zoom back to 1× (W)");
 
 await page.click('[data-testid="flip-button"]');
 await sleep(800);
@@ -823,6 +824,20 @@ console.log("\n[18] Flash: real flash, torch, torch pulse, screen flash (front)"
     await sleep(800);
     ok((await pg.locator('[data-testid="flash-button"]').count()) === 0, "back camera without a flash hides the flash button");
     await c.close();
+  }
+}
+
+console.log("\n[19] Camera body follows the film's maker");
+{
+  const expect = [["classic-chrome", "fuji", "FUJIFILM"], ["gold-200", "kodak", "KODAK"], ["leica-natural", "leica", "LEICA"], ["polaroid", "polaroid", "POLAROID"], ["cinestill-800t", "cinestill", "CINESTILL"], ["alpine-frost", "studio", "FILM STUDIO"]];
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('[data-testid="camera-status"]')?.textContent === "READY", null, { timeout: 15000 });
+  for (const [id, skin, word] of expect) {
+    await page.locator(`[data-testid="preset-strip"] [data-preset="${id}"]`).click();
+    await sleep(250);
+    const got = await page.getAttribute("[data-skin]", "data-skin");
+    const wm = await page.textContent('[data-testid="brand"]');
+    ok(got === skin && wm === word, `${id} → ${skin} body, "${word}" engraved`, `${got} / ${wm}`);
   }
 }
 

@@ -169,3 +169,173 @@ input[type="range"].dial::-moz-range-thumb {
     transition-duration: 1ms !important;
   }
 }
+
+/* ---------- Camera body skins (colours come from --sk-* set per maker, see film/skins.ts) ---------- */
+.sk-root {
+  background: var(--sk-body);
+  color: var(--sk-ink);
+  transition: background-color 0.35s ease, color 0.35s ease;
+}
+.sk-top {
+  background: var(--sk-top);
+  color: var(--sk-top-ink);
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.sk-plate {
+  background: var(--sk-plate);
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.35), inset 0 1px 0 var(--sk-line);
+}
+.sk-bezel {
+  background: var(--sk-bezel);
+  padding: var(--sk-bezel-pad);
+  border-radius: var(--sk-radius);
+  box-shadow: 0 0 0 1px var(--sk-line), 0 8px 18px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.sk-screen {
+  border-radius: calc(var(--sk-radius) - var(--sk-bezel-pad) * 0.6);
+}
+.sk-ink { color: var(--sk-ink); }
+.sk-dim { color: var(--sk-dim); }
+.sk-accent-text { color: var(--sk-accent); }
+.sk-icon {
+  display: flex;
+  height: 40px;
+  min-width: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 999px;
+  padding: 0 10px;
+  color: var(--sk-ink);
+  background: var(--sk-btn);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  transition: background-color 0.15s, color 0.15s;
+}
+.sk-icon[data-active="true"] {
+  background: var(--sk-accent);
+  color: #111;
+}
+.sk-icon:disabled { opacity: 0.35; }
+.sk-readout {
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+}
+.sk-readout .v {
+  display: block;
+  border-bottom: 1px solid var(--sk-line);
+  padding-bottom: 3px;
+  font-family: var(--font-mono);
+  font-size: 19px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  color: var(--sk-ink);
+  white-space: nowrap;
+}
+.sk-readout .k {
+  display: block;
+  margin-top: 3px;
+  font-size: 9px;
+  letter-spacing: 0.18em;
+  color: var(--sk-dim);
+}
+.sk-wordmark {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  font-stretch: 125%;
+  text-transform: uppercase;
+}
+.sk-ring {
+  position: relative;
+  display: grid;
+  height: 42px;
+  width: 42px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+}
+.sk-ring > span {
+  display: grid;
+  height: 32px;
+  width: 32px;
+  place-items: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 30%, #2a2a2c, #0b0b0c);
+  color: #f4f4f4;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.12);
+}
+.sk-lcd {
+  background: linear-gradient(180deg, #0b0a09, #17130f);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), inset 0 2px 5px rgba(0, 0, 0, 0.7);
+}
+
+/* Shutter: a brushed-metal knob in a dark collar. */
+.sk-shutter {
+  position: relative;
+  display: flex;
+  height: 92px;
+  width: 92px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, #2c2c2e, #050505 75%);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.5), inset 0 0 0 1.5px rgba(255, 255, 255, 0.12);
+}
+.sk-shutter[data-finish="silver"] {
+  background: radial-gradient(circle at 50% 35%, #fafafa, #bdbdbd 80%);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.28), inset 0 0 0 1.5px rgba(0, 0, 0, 0.12);
+}
+.sk-knob {
+  display: block;
+  height: 74px;
+  width: 74px;
+  border-radius: 50%;
+  transition: transform 0.08s;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 55%),
+    repeating-radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.06) 0 1px, rgba(255, 255, 255, 0.07) 1px 2px),
+    conic-gradient(from 20deg, #f2f2f2, #a7a7a9, #fbfbfb, #8d8d90, #f2f2f2 50%, #a3a3a6, #fafafa, #8f8f92, #f2f2f2);
+  box-shadow: 0 3px 5px rgba(0, 0, 0, 0.45), inset 0 -3px 6px rgba(0, 0, 0, 0.25), inset 0 2px 3px rgba(255, 255, 255, 0.85);
+}
+.sk-shutter[data-finish="black"] .sk-knob {
+  background:
+    radial-gradient(circle at 50% 30%, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 55%),
+    repeating-radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.03) 0 1px, rgba(0, 0, 0, 0.12) 1px 2px),
+    conic-gradient(from 20deg, #3a3a3d, #1b1b1d, #444447, #19191b, #3a3a3d 50%, #1d1d1f, #444447, #19191b, #3a3a3d);
+  box-shadow: 0 3px 5px rgba(0, 0, 0, 0.6), inset 0 -3px 6px rgba(0, 0, 0, 0.5), inset 0 2px 3px rgba(255, 255, 255, 0.18);
+}
+
+/* Zoom rocker (T / W). */
+.sk-rocker {
+  display: flex;
+  height: 96px;
+  width: 44px;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 22px;
+  background: linear-gradient(90deg, #8b8b8e, #f1f1f2 40%, #b9b9bc 70%, #7f7f82);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.55), 0 4px 8px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.8);
+}
+.sk-rocker button {
+  flex: 1;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 800;
+  color: #26262a;
+  transition: background-color 0.12s;
+}
+.sk-rocker button:active { background: rgba(0, 0, 0, 0.14); }
+.sk-rocker button:disabled { opacity: 0.4; }
+.sk-rocker i {
+  height: 1px;
+  background: rgba(0, 0, 0, 0.35);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
+}

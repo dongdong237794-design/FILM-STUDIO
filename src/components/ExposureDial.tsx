@@ -6,7 +6,7 @@ interface Props {
   value: number;
   onChange: (ev: number) => void;
   sound: boolean;
-  hardware: boolean;
+  hardware?: boolean;
 }
 
 const STEP = 1 / 3;
@@ -55,9 +55,9 @@ export function ExposureDial({ value, onChange, sound, hardware }: Props) {
     const major = i % 3 === 0;
     ticks.push(
       <div key={i} className="absolute top-0 flex -translate-x-1/2 flex-col items-center" style={{ left: `calc(50% + ${(ev - value) / STEP * PX}px)` }}>
-        <span className={`w-px ${major ? "h-3 bg-espresso" : "h-1.5 bg-umber"}`} />
+        <span className={`w-px ${major ? "h-3 bg-[var(--sk-ink)]" : "h-1.5 bg-[var(--sk-dim)]"}`} />
         {major && (
-          <span className="mt-0.5 font-mono text-[10px] leading-none text-brown tabular-nums">
+          <span className="sk-dim mt-0.5 font-mono text-[10px] leading-none tabular-nums">
             {i === 0 ? "0" : i > 0 ? `+${i / 3}` : `−${-i / 3}`}
           </span>
         )}
@@ -67,12 +67,6 @@ export function ExposureDial({ value, onChange, sound, hardware }: Props) {
 
   return (
     <div className="flex items-center gap-3">
-      <div className="w-12 shrink-0 text-left">
-        <div className="engraved text-[9px] leading-none text-umber">EV</div>
-        <div className="mt-0.5 font-mono text-sm font-semibold leading-none tabular-nums text-espresso" data-testid="ev-value">
-          {formatEV(value)}
-        </div>
-      </div>
       <div
         role="slider"
         tabIndex={0}
@@ -81,7 +75,7 @@ export function ExposureDial({ value, onChange, sound, hardware }: Props) {
         aria-valuemax={MAX}
         aria-valuenow={Math.round(value * 100) / 100}
         aria-valuetext={`${formatEV(value)} EV`}
-        className="relative h-8 flex-1 cursor-ew-resize touch-none overflow-hidden"
+        className="relative h-8 w-full flex-1 cursor-ew-resize touch-none overflow-hidden"
         style={{ maskImage: "linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent)", WebkitMaskImage: "linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent)" }}
         onPointerDown={down}
         onPointerMove={move}
@@ -92,9 +86,8 @@ export function ExposureDial({ value, onChange, sound, hardware }: Props) {
         data-testid="ev-dial"
       >
         {ticks}
-        <span className="absolute left-1/2 top-0 h-4 w-0.5 -translate-x-1/2 rounded-full bg-amber" />
+        <span className="absolute left-1/2 top-0 h-4 w-0.5 -translate-x-1/2 rounded-full bg-[var(--sk-accent)]" />
       </div>
-      <div className="w-12 shrink-0 text-right engraved text-[8px] leading-tight text-umber">{hardware ? "SENSOR" : "FILM"}</div>
     </div>
   );
 }
