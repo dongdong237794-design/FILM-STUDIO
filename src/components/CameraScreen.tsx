@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Aperture, CameraOff, ImagePlus, Images, RefreshCw, SlidersHorizontal, SwitchCamera, Volume2, VolumeX, Film } from "lucide-react";
+import { Aperture, CameraOff, Flashlight, ImagePlus, Images, RefreshCw, SlidersHorizontal, SwitchCamera, Volume2, VolumeX, Film, Zap, ZapOff } from "lucide-react";
 import { useCamera } from "../camera/useCamera";
 import { haptic, playShutter, unlockAudio } from "../camera/shutterSound";
 import { Viewfinder } from "./Viewfinder";
@@ -46,6 +46,18 @@ const EFFECT_LIST: { key: keyof EffectToggles; label: string; hint: string }[] =
   { key: "date", label: "Date Timestamp", hint: "ตัวเลขวันที่สีส้มแบบกล้องคอมแพกต์" },
 ];
 
+type FlashMode = "off" | "auto" | "on" | "torch";
+const FLASH_KEY = "film-studio.flash";
+const readFlash = (): FlashMode => {
+  try {
+    const v = localStorage.getItem(FLASH_KEY);
+    return v === "auto" || v === "on" || v === "torch" ? v : "off";
+  } catch {
+    return "off";
+  }
+};
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
 const randSeed = () => Math.floor(Math.random() * 1e9);
 
 export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, active, onCaptured, onOpenGallery, onNewRoll, notify }: Props) {
@@ -53,6 +65,8 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
   const cam = useCamera(videoRef);
   const photoInput = useRef<HTMLInputElement>(null);
+  const [flash, setFlashState] = useState<FlashMode>(readFlash);
+  const [screenFlash, setScreenFlash] = useState(false);
   const [zoom, setZoomState] = useState(1);
   const pinchBase = useRef(1);
   const [hwExposure, setHwExposure] = useState(false);
@@ -141,12 +155,24 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
     const t0 = performance.now();
     const settings: DevelopSettings = { ...preview, takenAt: Date.now(), seed: nextSeed };
     try {
+      const front = cam.facing === "user";
+      const wantFlash = flash === "on" || flash === "auto";
+      // Front camera: light the subject with the screen. Back camera: the phone's own flash.
+      if (front && flash === "on") {
+        setScreenFlash(true);
+        await sleep(380);
+      }
+      let torchPulse = false;
+      if (!front && flash === "on" && !cam.caps.fillFlash && cam.caps.torch) {
+        torchPulse = (await cam.setTorch(true)) === true;
+        if (torchPulse) await sleep(380);
+      }
       // Prefer the sensor's real still (sharper, HDR/denoised); fall back to a video frame.
       let raw: HTMLCanvasElement | null = null;
-      const still = await cam.takeStill();
+      const still = await cam.takeStill(!front && wantFlash && (flash === "auto" || cam.caps.fillFlash) ? flash : "off");
       if (still) {
         try {
-          raw = await grabStill(still, v.videoWidth / v.videoHeight, digitalZoom, mirror);
+          raw = await grabStill(still.blob, v.videoWidth / v.videoHeight, digitalZoom, mirror);
         } catch (err) {
           console.warn("[film] full-resolution still unusable, using video frame:", err);
           raw = null;
@@ -155,6 +181,8 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
         console.info("[film] no sensor still available, using video frame");
       }
       if (!raw) raw = grabFrame(v, digitalZoom, mirror);
+      if (torchPulse && flash === "on") void cam.setTorch(false);
+      if (front) setTimeout(() => setScreenFlash(false), 220);
       const [rawBlob, dev] = await Promise.all([canvasToBlob(raw, "image/jpeg", 0.95), developPhoto(raw, settings)]);
       const now = Date.now();
       const rec: PhotoRecord = {
@@ -179,7 +207,34 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
       const wait = Math.max(0, 420 - (performance.now() - t0));
       setTimeout(() => setWinding(false), wait);
     }
-  }, [cam.status, cam.takeStill, winding, rollFull, prefs.sound, preview, nextSeed, digitalZoom, mirror, roll.id, onCaptured, notify]);
+  }, [cam.status, cam.takeStill, cam.setTorch, cam.caps.torch, cam.caps.fillFlash, cam.facing, flash, winding, rollFull, prefs.sound, preview, nextSeed, digitalZoom, mirror, roll.id, onCaptured, notify]);
+
+  const setFlash = useCallback((f: FlashMode) => {
+    setFlashState(f);
+    try {
+      localStorage.setItem(FLASH_KEY, f);
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+
+  // Continuous torch follows the flash mode; every other mode keeps the LED off between shots.
+  const { status: camStatus, facing: camFacing, setTorch: camSetTorch } = cam;
+  const canTorch = cam.caps.torch;
+  useEffect(() => {
+    if (camStatus !== "ready" || !canTorch) return;
+    void camSetTorch(flash === "torch" && camFacing === "environment");
+  }, [camStatus, camFacing, canTorch, flash, camSetTorch]);
+
+  const flashModes: FlashMode[] = useMemo(() => {
+    if (cam.facing === "user") return ["off", "on"];
+    const m: FlashMode[] = ["off"];
+    if (cam.caps.fillFlash || cam.caps.torch) m.push("auto", "on");
+    if (cam.caps.torch) m.push("torch");
+    return m;
+  }, [cam.facing, cam.caps.fillFlash, cam.caps.torch]);
+  const flashShown: FlashMode = flashModes.includes(flash) ? flash : "off";
+  const flashAvailable = cam.status === "ready" && !cam.photoMode && flashModes.length > 1;
 
   // Keyboard shutter (desktop): Space / Enter when nothing else is focused.
   useEffect(() => {
@@ -298,6 +353,24 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
               ) : null
             }
           >
+            {/* Flash: off / auto / on / torch (front camera: screen flash) */}
+            {flashAvailable && (
+              <button
+                type="button"
+                data-testid="flash-button"
+                data-flash={flashShown}
+                onPointerDown={(e) => e.stopPropagation()}
+                onPointerUp={(e) => e.stopPropagation()}
+                onClick={() => setFlash(flashModes[(flashModes.indexOf(flashShown) + 1) % flashModes.length])}
+                className={`absolute right-3 top-3 flex h-8 items-center gap-1.5 rounded-full px-3 font-mono text-[11px] font-semibold backdrop-blur-sm ${
+                  flashShown === "off" ? "bg-night/55 text-cream" : "bg-amber text-espresso"
+                }`}
+                aria-label={`แฟลช: ${{ off: "ปิด", auto: "อัตโนมัติ", on: "เปิดทุกภาพ", torch: "ไฟค้าง" }[flashShown]}`}
+              >
+                {flashShown === "off" ? <ZapOff size={14} strokeWidth={2} /> : flashShown === "torch" ? <Flashlight size={14} strokeWidth={2} /> : <Zap size={14} strokeWidth={2} />}
+                {{ off: "OFF", auto: "AUTO", on: "ON", torch: "TORCH" }[flashShown]}
+              </button>
+            )}
             {/* Rear lens switch: main / ultra-wide / tele, like the stock camera app */}
             {cam.status === "ready" && cam.facing === "environment" && !cam.photoMode && cam.lenses.length > 1 && (
               <button
@@ -472,6 +545,12 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
             )}
           </button>
 
+          <div
+            aria-hidden
+            data-testid="screen-flash"
+            data-on={screenFlash ? "1" : "0"}
+            className={`pointer-events-none fixed inset-0 z-50 bg-[#fff3d6] transition-opacity duration-150 ${screenFlash ? "opacity-100" : "opacity-0"}`}
+          />
           {/* Shutter */}
           <button
             type="button"

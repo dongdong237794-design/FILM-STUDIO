@@ -720,6 +720,112 @@ console.log("\n[17] Camera still releasing (NotReadableError) is retried");
   await c4.close();
 }
 
+console.log("\n[18] Flash: real flash, torch, torch pulse, screen flash (front)");
+{
+  const mkCtx = async (fill) => {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ["camera"] });
+    const pg = await c.newPage();
+    await pg.addInitScript((fillModes) => {
+      window.__torch = []; window.__photoOpts = [];
+      const origCaps = MediaStreamTrack.prototype.getCapabilities;
+      MediaStreamTrack.prototype.getCapabilities = function () { return { ...origCaps.call(this), torch: true }; };
+      const origApply = MediaStreamTrack.prototype.applyConstraints;
+      MediaStreamTrack.prototype.applyConstraints = function (c) {
+        const adv = (c && c.advanced) || [];
+        adv.forEach((a) => { if ("torch" in a) window.__torch.push(a.torch); });
+        return Promise.resolve();
+      };
+      window.ImageCapture = class {
+        constructor(t) { this.t = t; }
+        async getPhotoCapabilities() { return { fillLightMode: fillModes }; }
+        async takePhoto(o) {
+          window.__photoOpts.push(o ? o.fillLightMode : null);
+          const c = document.createElement("canvas"); c.width = 800; c.height = 600; const x = c.getContext("2d"); x.fillStyle = "#789"; x.fillRect(0, 0, 800, 600);
+          return await new Promise((r) => c.toBlob(r, "image/jpeg", 0.9));
+        }
+      };
+      const orig = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices);
+      navigator.mediaDevices.enumerateDevices = async () => { const l = await orig(); const v = l.filter((d) => d.kind === "videoinput"); return v.length >= 2 ? l : [...l, { kind: "videoinput", deviceId: "fake2", label: "front", groupId: "g" }]; };
+    }, fill);
+    await pg.goto(BASE);
+    await pg.waitForFunction(() => document.querySelector('[data-testid="camera-status"]')?.textContent === "READY", null, { timeout: 20000 });
+    return { c, pg };
+  };
+  const shootN = async (pg) => {
+    const n0 = await pg.evaluate(async () => { const o = indexedDB.open("film-studio"); const db = await new Promise((r) => (o.onsuccess = () => r(o.result))); return await new Promise((r) => { const q = db.transaction("photos").objectStore("photos").count(); q.onsuccess = () => r(q.result); }); });
+    await pg.click('[data-testid="shutter"]');
+    for (let i = 0; i < 60; i++) {
+      await sleep(250);
+      const n = await pg.evaluate(async () => { const o = indexedDB.open("film-studio"); const db = await new Promise((r) => (o.onsuccess = () => r(o.result))); return await new Promise((r) => { const q = db.transaction("photos").objectStore("photos").count(); q.onsuccess = () => r(q.result); }); });
+      if (n > n0) break;
+    }
+    await sleep(400);
+  };
+  const flashLabel = (pg) => pg.getAttribute('[data-testid="flash-button"]', "data-flash");
+
+  // A: phone with a real flash in the photo pipeline
+  {
+    const { c, pg } = await mkCtx(["off", "auto", "flash"]);
+    await pg.waitForSelector('[data-testid="flash-button"]', { timeout: 10000 });
+    ok((await flashLabel(pg)) === "off", "flash button starts OFF");
+    await pg.click('[data-testid="flash-button"]'); await pg.click('[data-testid="flash-button"]');
+    ok((await flashLabel(pg)) === "on", "flash cycles OFF → AUTO → ON");
+    await shootN(pg);
+    const o = await pg.evaluate(() => window.__photoOpts);
+    ok(o.length === 1 && o[0] === "flash", "ON asks the phone to fire its flash (fillLightMode=flash)", JSON.stringify(o));
+    await pg.click('[data-testid="flash-button"]');
+    ok((await flashLabel(pg)) === "torch", "next mode is TORCH");
+    await sleep(300);
+    ok((await pg.evaluate(() => window.__torch)).slice(-1)[0] === true, "TORCH turns the LED on continuously", JSON.stringify(await pg.evaluate(() => window.__torch)));
+    await pg.click('[data-testid="flash-button"]');
+    await sleep(300);
+    ok((await flashLabel(pg)) === "off" && (await pg.evaluate(() => window.__torch)).slice(-1)[0] === false, "back to OFF turns the LED off");
+    await c.close();
+  }
+  // B: torch only (no flash in takePhoto): ON pulses the torch around the shot
+  {
+    const { c, pg } = await mkCtx(["off"]);
+    await pg.waitForSelector('[data-testid="flash-button"]', { timeout: 10000 });
+    await pg.click('[data-testid="flash-button"]'); await pg.click('[data-testid="flash-button"]');
+    await pg.evaluate(() => { window.__torch.length = 0; });
+    await shootN(pg);
+    const t = await pg.evaluate(() => window.__torch);
+    const o = await pg.evaluate(() => window.__photoOpts);
+    ok(t.length >= 2 && t[0] === true && t[t.length - 1] === false, "torch-only phone: ON lights the torch for the shot, then switches it off", JSON.stringify(t));
+    ok(o.length === 1 && o[0] === null, "photo itself taken without fillLightMode", JSON.stringify(o));
+    await c.close();
+  }
+  // C: front camera uses the screen as flash
+  {
+    const { c, pg } = await mkCtx(["off"]);
+    await pg.click('[data-testid="flip-button"]');
+    await pg.waitForFunction(() => document.querySelector('[data-testid="camera-status"]')?.textContent === "READY", null, { timeout: 15000 });
+    await sleep(600);
+    await pg.waitForSelector('[data-testid="flash-button"]', { timeout: 10000 });
+    await pg.click('[data-testid="flash-button"]');
+    ok((await flashLabel(pg)) === "on", "front camera offers OFF / ON (screen flash)");
+    await pg.evaluate(() => {
+      window.__sawFlash = false;
+      const el = document.querySelector('[data-testid="screen-flash"]');
+      new MutationObserver(() => { if (el.getAttribute("data-on") === "1") window.__sawFlash = true; }).observe(el, { attributes: true });
+    });
+    await shootN(pg);
+    ok(await pg.evaluate(() => window.__sawFlash), "screen turns white during the shot");
+    ok((await pg.getAttribute('[data-testid="screen-flash"]', "data-on")) === "0", "screen flash switches off afterwards");
+    await c.close();
+  }
+  // D: a camera with no flash shows no flash button
+  {
+    const c = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ["camera"] });
+    const pg = await c.newPage();
+    await pg.goto(BASE);
+    await pg.waitForFunction(() => document.querySelector('[data-testid="camera-status"]')?.textContent === "READY", null, { timeout: 20000 });
+    await sleep(800);
+    ok((await pg.locator('[data-testid="flash-button"]').count()) === 0, "back camera without a flash hides the flash button");
+    await c.close();
+  }
+}
+
 console.log("\n[12] Runtime errors");
 ok(errors.length === 0, "no uncaught errors in console", errors.length ? "\n" + errors.join("\n") : "");
 

@@ -25,6 +25,10 @@ export interface CameraCaps {
   focusModes: string[];
   focusDistance: Range | null;
   pointsOfInterest: boolean;
+  /** The camera has a torch / flash LED that can be switched on. */
+  torch: boolean;
+  /** The phone can fire its flash with a still (ImageCapture fillLightMode "flash"). */
+  fillFlash: boolean;
 }
 
 /** Image-capture constraints that lib.dom does not type yet. */
@@ -35,10 +39,11 @@ interface ExtendedCaps extends MediaTrackCapabilities {
   focusMode?: string[];
   focusDistance?: Range;
   pointsOfInterest?: unknown;
+  torch?: boolean;
 }
 type ExtConstraint = MediaTrackConstraintSet & Record<string, unknown>;
 
-const NO_CAPS: CameraCaps = { zoom: null, exposure: null, focusModes: [], focusDistance: null, pointsOfInterest: false };
+const NO_CAPS: CameraCaps = { zoom: null, exposure: null, focusModes: [], focusDistance: null, pointsOfInterest: false, torch: false, fillFlash: false };
 
 const MESSAGES: Record<Exclude<CameraStatus, "idle" | "requesting" | "ready">, string> = {
   denied: "เบราว์เซอร์ไม่ได้รับอนุญาตให้ใช้กล้อง กดไอคอนแม่กุญแจหรือ “aA” ที่แถบที่อยู่ เลือกอนุญาตกล้อง แล้วกดลองอีกครั้ง",
@@ -215,8 +220,24 @@ export function useCamera(videoRef: { current: HTMLVideoElement | null }) {
         focusModes: c.focusMode ?? [],
         focusDistance: c.focusDistance && c.focusDistance.max > c.focusDistance.min ? c.focusDistance : null,
         pointsOfInterest: "pointsOfInterest" in c,
+        torch: c.torch === true,
+        fillFlash: false,
       };
       setCaps(nextCaps);
+      // Does the photo pipeline offer a real flash? (asynchronous, so it lights the button up a moment later)
+      try {
+        const ICtor = (window as unknown as { ImageCapture?: new (t: MediaStreamTrack) => { getPhotoCapabilities(): Promise<{ fillLightMode?: string[] }> } }).ImageCapture;
+        if (ICtor && want === "environment") {
+          void new ICtor(t)
+            .getPhotoCapabilities()
+            .then((pc) => {
+              if (pc.fillLightMode?.includes("flash") && streamRef.current?.getVideoTracks()[0] === t) setCaps((c) => ({ ...c, fillFlash: true }));
+            })
+            .catch(() => {});
+        }
+      } catch {
+        /* no ImageCapture */
+      }
       if (nextCaps.focusModes.includes("continuous")) {
         t.applyConstraints({ advanced: [{ focusMode: "continuous" } as ExtConstraint] }).catch(() => {});
       }
@@ -338,19 +359,45 @@ export function useCamera(videoRef: { current: HTMLVideoElement | null }) {
    * (≈2 MP, heavily compressed, no HDR/denoise), this uses the phone's photo pipeline.
    * Returns null when unsupported or slow so the caller can fall back to a video frame.
    */
-  const takeStill = useCallback(async (): Promise<Blob | null> => {
+  const takeStill = useCallback(async (flash: "off" | "auto" | "on" = "off"): Promise<{ blob: Blob; flashed: boolean } | null> => {
     const t = track();
-    const IC = (window as unknown as { ImageCapture?: new (t: MediaStreamTrack) => { takePhoto(): Promise<Blob> } }).ImageCapture;
-    if (!t || photoRef.current || !IC || t.readyState !== "live") return null;
+    type IC = { takePhoto(o?: Record<string, unknown>): Promise<Blob>; getPhotoCapabilities?(): Promise<{ fillLightMode?: string[] }> };
+    const ICtor = (window as unknown as { ImageCapture?: new (t: MediaStreamTrack) => IC }).ImageCapture;
+    if (!t || photoRef.current || !ICtor || t.readyState !== "live") return null;
+    const timeout = () => new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), 6000));
     try {
-      const ic = new IC(t);
-      const blob = await Promise.race([
-        ic.takePhoto(),
-        new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), 6000)),
-      ]);
-      return blob && blob.size > 2000 ? blob : null;
+      const ic = new ICtor(t);
+      let blob: Blob | null = null;
+      let flashed = false;
+      if (flash !== "off") {
+        // Real flash through the phone's photo pipeline, when it offers one.
+        const modes = (await ic.getPhotoCapabilities?.().catch(() => null))?.fillLightMode ?? [];
+        const want = flash === "on" ? "flash" : "auto";
+        if (modes.includes(want)) {
+          try {
+            blob = await Promise.race([ic.takePhoto({ fillLightMode: want }), timeout()]);
+            flashed = flash === "on";
+          } catch {
+            blob = null;
+          }
+        }
+      }
+      if (!blob) blob = await Promise.race([ic.takePhoto(), timeout()]);
+      return blob && blob.size > 2000 ? { blob, flashed } : null;
     } catch {
       return null;
+    }
+  }, []);
+
+  /** Switch the torch LED (continuous light) on or off. Returns false if the camera can't. */
+  const setTorch = useCallback(async (on: boolean) => {
+    const t = track();
+    if (!t) return false;
+    try {
+      await t.applyConstraints({ advanced: [{ torch: on } as ExtConstraint] });
+      return true;
+    } catch {
+      return false;
     }
   }, []);
 
@@ -485,6 +532,7 @@ export function useCamera(videoRef: { current: HTMLVideoElement | null }) {
     start,
     startFromImage,
     takeStill,
+    setTorch,
     pause,
     flip,
     setZoom,
