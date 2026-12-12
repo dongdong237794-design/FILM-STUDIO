@@ -30,7 +30,27 @@ export function fileName(p: PhotoRecord) {
   return `FILMSTUDIO_${stamp}_${preset}_${pad(p.frameNo)}A.jpg`;
 }
 
-export function downloadBlob(blob: Blob, name: string) {
+interface DownloadsApi {
+  save(o: { filename: string; data: Blob }): Promise<unknown>;
+}
+
+/** Hosted previews (sandboxed iframes) ignore <a download>; they offer a `downloads` capability instead. */
+async function hostDownloads(): Promise<DownloadsApi | null> {
+  try {
+    const c = (window as unknown as { claude?: { use?: (n: string) => Promise<unknown> } }).claude;
+    if (!c?.use) return null;
+    return ((await c.use("downloads")) as DownloadsApi | null) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function downloadBlob(blob: Blob, name: string): Promise<void> {
+  const host = await hostDownloads();
+  if (host) {
+    await host.save({ filename: name, data: blob });
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

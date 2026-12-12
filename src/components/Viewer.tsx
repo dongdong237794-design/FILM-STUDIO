@@ -77,9 +77,13 @@ export function Viewer({ photos, index, onIndex, onClose, onEdit, onDelete, noti
   if (!photo) return null;
   const preset = presetInfo(photo.settings);
 
-  const download = () => {
-    downloadBlob(photo.processed, fileName(photo));
-    notify("กำลังดาวน์โหลดภาพที่ผ่านการล้างฟิล์มแล้ว");
+  const download = async () => {
+    try {
+      await downloadBlob(photo.processed, fileName(photo));
+      notify("กำลังดาวน์โหลดภาพที่ผ่านการล้างฟิล์มแล้ว");
+    } catch {
+      notify("ไม่ได้บันทึกไฟล์ (ถูกยกเลิก)");
+    }
   };
   const share = async () => {
     const r = await shareBlob(photo.processed, fileName(photo));

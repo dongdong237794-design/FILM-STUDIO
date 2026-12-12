@@ -150,3 +150,39 @@ export function grabFrame(video: HTMLVideoElement, digitalZoom: number, mirror: 
   ctx.drawImage(video, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, cw, ch);
   return c;
 }
+
+/**
+ * Turn a full-resolution still (from ImageCapture.takePhoto) into the canvas the pipeline develops.
+ * Crops to the preview's aspect ratio so the photo matches the framing, applies digital zoom and
+ * mirroring like grabFrame, and caps the long side to keep phones within WebGL texture limits.
+ */
+export async function grabStill(blob: Blob, aspect: number, digitalZoom: number, mirror: boolean, maxSide = 4096): Promise<HTMLCanvasElement> {
+  const bmp = await createImageBitmap(blob, { imageOrientation: "from-image" } as ImageBitmapOptions);
+  try {
+    // Largest crop of the still with the preview's aspect, then zoom in further if asked.
+    let sw = bmp.width;
+    let sh = Math.round(sw / aspect);
+    if (sh > bmp.height) {
+      sh = bmp.height;
+      sw = Math.round(sh * aspect);
+    }
+    const z = Math.max(1, digitalZoom);
+    sw = Math.round(sw / z);
+    sh = Math.round(sh / z);
+    const k = Math.min(1, maxSide / Math.max(sw, sh));
+    const cw = Math.max(1, Math.round(sw * k));
+    const ch = Math.max(1, Math.round(sh * k));
+    const c = document.createElement("canvas");
+    c.width = cw;
+    c.height = ch;
+    const ctx = c.getContext("2d")!;
+    if (mirror) {
+      ctx.translate(cw, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(bmp, (bmp.width - sw) / 2, (bmp.height - sh) / 2, sw, sh, 0, 0, cw, ch);
+    return c;
+  } finally {
+    bmp.close();
+  }
+}

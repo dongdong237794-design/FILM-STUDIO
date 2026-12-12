@@ -73,8 +73,16 @@ export function useCamera(videoRef: { current: HTMLVideoElement | null }) {
   const facingRef = useRef<Facing>("environment");
   const reqId = useRef(0);
   const wantRunning = useRef(false);
+  const [photoMode, setPhotoMode] = useState(false);
+  const photoTimer = useRef<number | null>(null);
+  const photoRef = useRef(false);
 
   const stop = useCallback(() => {
+    if (photoTimer.current !== null) {
+      clearInterval(photoTimer.current);
+      photoTimer.current = null;
+    }
+    photoRef.current = false;
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
@@ -95,6 +103,7 @@ export function useCamera(videoRef: { current: HTMLVideoElement | null }) {
       }
       const id = ++reqId.current;
       setStatus("requesting");
+      setPhotoMode(false);
       stop();
       const ideal = {
         facingMode: { ideal: want },
@@ -184,12 +193,117 @@ export function useCamera(videoRef: { current: HTMLVideoElement | null }) {
     [stop, videoRef],
   );
 
+  /**
+   * Use a still photo as the "camera feed". The picture is drawn on a canvas whose
+   * captureStream() feeds the same <video> element, so preview, shutter, film
+   * development, gallery and editor all behave exactly as with a real camera.
+   * Handy where no camera is available (desktop without webcam, sandboxed preview).
+   */
+  const startFromImage = useCallback(
+    async (blob: Blob) => {
+      wantRunning.current = false;
+      const id = ++reqId.current;
+      setStatus("requesting");
+      stop();
+      let bmp: ImageBitmap | HTMLImageElement;
+      let url: string | null = null;
+      try {
+        if ("createImageBitmap" in window) {
+          bmp = await createImageBitmap(blob, { imageOrientation: "from-image" } as ImageBitmapOptions);
+        } else {
+          url = URL.createObjectURL(blob);
+          const img = new Image();
+          img.src = url;
+          await img.decode();
+          bmp = img;
+        }
+      } catch {
+        if (url) URL.revokeObjectURL(url);
+        if (id !== reqId.current) return;
+        setStatus("error");
+        setDetail("เปิดรูปนี้ไม่ได้ ลองไฟล์ JPG / PNG");
+        return;
+      }
+      if (url) URL.revokeObjectURL(url);
+      if (id !== reqId.current) return;
+      const sw = bmp instanceof HTMLImageElement ? bmp.naturalWidth : bmp.width;
+      const sh = bmp instanceof HTMLImageElement ? bmp.naturalHeight : bmp.height;
+      // Cover-crop to the camera's 4:3 (or 3:4 for portrait pictures), max 1600px long side.
+      const landscape = sw >= sh;
+      const long = 1600;
+      const cw = landscape ? long : Math.round((long * 3) / 4);
+      const ch = landscape ? Math.round((long * 3) / 4) : long;
+      const canvas = document.createElement("canvas");
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext("2d")!;
+      const k = Math.max(cw / sw, ch / sh);
+      const dw = sw * k;
+      const dh = sh * k;
+      const draw = () => ctx.drawImage(bmp, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
+      draw();
+      const stream = canvas.captureStream(15);
+      streamRef.current = stream;
+      photoRef.current = true;
+      // A canvas only emits a frame when it changes; repaint to keep the feed alive.
+      photoTimer.current = window.setInterval(draw, 100);
+      facingRef.current = "environment";
+      setFacing("environment");
+      const v = videoRef.current;
+      if (v) {
+        v.srcObject = stream;
+        v.muted = true;
+        v.playsInline = true;
+        try {
+          await v.play();
+        } catch {
+          /* muted + playsInline should autoplay */
+        }
+        if (!v.videoWidth) {
+          await new Promise<void>((r) => {
+            v.addEventListener("loadedmetadata", () => r(), { once: true });
+            setTimeout(r, 1500);
+          });
+        }
+      }
+      setResolution({ w: cw, h: ch });
+      setCaps(NO_CAPS);
+      setDeviceCount(1);
+      setPhotoMode(true);
+      setDetail("");
+      setStatus("ready");
+    },
+    [stop, videoRef],
+  );
+
+  /**
+   * Full-resolution still from the sensor via ImageCapture.takePhoto(). Unlike a video frame
+   * (≈2 MP, heavily compressed, no HDR/denoise), this uses the phone's photo pipeline.
+   * Returns null when unsupported or slow so the caller can fall back to a video frame.
+   */
+  const takeStill = useCallback(async (): Promise<Blob | null> => {
+    const t = track();
+    const IC = (window as unknown as { ImageCapture?: new (t: MediaStreamTrack) => { takePhoto(): Promise<Blob> } }).ImageCapture;
+    if (!t || photoRef.current || !IC || t.readyState !== "live") return null;
+    try {
+      const ic = new IC(t);
+      const blob = await Promise.race([
+        ic.takePhoto(),
+        new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), 6000)),
+      ]);
+      return blob && blob.size > 2000 ? blob : null;
+    } catch {
+      return null;
+    }
+  }, []);
+
   const flip = useCallback(() => start(facingRef.current === "environment" ? "user" : "environment"), [start]);
 
   const pause = useCallback(() => {
     wantRunning.current = false;
     reqId.current++;
     stop();
+    setPhotoMode(false);
     setStatus("idle");
   }, [stop]);
 
@@ -273,6 +387,7 @@ export function useCamera(videoRef: { current: HTMLVideoElement | null }) {
   // Release the camera when the tab is hidden; resume when it returns.
   useEffect(() => {
     const onVis = () => {
+      if (photoRef.current) return;
       if (document.hidden) {
         if (streamRef.current) {
           reqId.current++;
@@ -295,8 +410,11 @@ export function useCamera(videoRef: { current: HTMLVideoElement | null }) {
     facing,
     caps,
     resolution,
-    canFlip: deviceCount !== 1,
+    canFlip: deviceCount !== 1 && !photoMode,
+    photoMode,
     start,
+    startFromImage,
+    takeStill,
     pause,
     flip,
     setZoom,

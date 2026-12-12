@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Aperture, CameraOff, Images, RefreshCw, SlidersHorizontal, SwitchCamera, Volume2, VolumeX, Film } from "lucide-react";
+import { Aperture, CameraOff, ImagePlus, Images, RefreshCw, SlidersHorizontal, SwitchCamera, Volume2, VolumeX, Film } from "lucide-react";
 import { useCamera } from "../camera/useCamera";
 import { haptic, playShutter, unlockAudio } from "../camera/shutterSound";
 import { Viewfinder } from "./Viewfinder";
@@ -8,7 +8,7 @@ import { PresetStrip } from "./PresetStrip";
 import { Sheet, Toggle } from "./ui";
 import { presetInfo, resolveSelection } from "../film/selection";
 import { useLooks } from "../lib/looks";
-import { canvasToBlob, developPhoto, grabFrame } from "../film/process";
+import { canvasToBlob, developPhoto, grabFrame, grabStill } from "../film/process";
 import { formatDateStamp } from "../film/compose";
 import { NEUTRAL_ADJUST, type DevelopSettings, type EffectToggles, type PhotoRecord, type RollState } from "../types";
 import { formatEV, uid, useObjectURL } from "../lib/util";
@@ -52,6 +52,7 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
   const videoRef = useRef<HTMLVideoElement>(null);
   const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
   const cam = useCamera(videoRef);
+  const photoInput = useRef<HTMLInputElement>(null);
   const [zoom, setZoomState] = useState(1);
   const pinchBase = useRef(1);
   const [hwExposure, setHwExposure] = useState(false);
@@ -140,7 +141,20 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
     const t0 = performance.now();
     const settings: DevelopSettings = { ...preview, takenAt: Date.now(), seed: nextSeed };
     try {
-      const raw = grabFrame(v, digitalZoom, mirror);
+      // Prefer the sensor's real still (sharper, HDR/denoised); fall back to a video frame.
+      let raw: HTMLCanvasElement | null = null;
+      const still = await cam.takeStill();
+      if (still) {
+        try {
+          raw = await grabStill(still, v.videoWidth / v.videoHeight, digitalZoom, mirror);
+        } catch (err) {
+          console.warn("[film] full-resolution still unusable, using video frame:", err);
+          raw = null;
+        }
+      } else {
+        console.info("[film] no sensor still available, using video frame");
+      }
+      if (!raw) raw = grabFrame(v, digitalZoom, mirror);
       const [rawBlob, dev] = await Promise.all([canvasToBlob(raw, "image/jpeg", 0.95), developPhoto(raw, settings)]);
       const now = Date.now();
       const rec: PhotoRecord = {
@@ -165,7 +179,7 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
       const wait = Math.max(0, 420 - (performance.now() - t0));
       setTimeout(() => setWinding(false), wait);
     }
-  }, [cam.status, winding, rollFull, prefs.sound, preview, nextSeed, digitalZoom, mirror, roll.id, onCaptured, notify]);
+  }, [cam.status, cam.takeStill, winding, rollFull, prefs.sound, preview, nextSeed, digitalZoom, mirror, roll.id, onCaptured, notify]);
 
   // Keyboard shutter (desktop): Space / Enter when nothing else is focused.
   useEffect(() => {
@@ -197,7 +211,7 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
   const setEffects = (k: keyof EffectToggles, v: boolean) => setPrefs({ ...prefs, effects: { ...prefs.effects, [k]: v } });
 
   const statusLabel =
-    cam.status === "ready" ? (winding ? "WINDING" : rollFull ? "ROLL END" : "READY") : cam.status === "requesting" ? "LOADING" : cam.status === "idle" ? "STANDBY" : "NO SIGNAL";
+    cam.status === "ready" ? (winding ? "WINDING" : rollFull ? "ROLL END" : cam.photoMode ? "PHOTO" : "READY") : cam.status === "requesting" ? "LOADING" : cam.status === "idle" ? "STANDBY" : "NO SIGNAL";
   const statusColor = cam.status === "ready" && !rollFull ? (winding ? "bg-amber" : "bg-[#7fb069]") : cam.status === "requesting" || cam.status === "idle" ? "bg-amber" : "bg-danger";
   const manualFocus = !!cam.caps.focusDistance && cam.caps.focusModes.includes("manual");
   const focusLabel = mf !== null ? "MF" : cam.caps.pointsOfInterest || cam.caps.focusModes.length ? "AF-S" : "AF";
@@ -344,6 +358,18 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
                 )}
               </div>
             )}
+            <input
+              ref={photoInput}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              data-testid="photo-file"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) void cam.startFromImage(f);
+              }}
+            />
             {/* Camera states */}
             {cam.status !== "ready" && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-8 text-center" data-testid="camera-overlay">
@@ -368,6 +394,16 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
                       </button>
                     )}
                   </>
+                )}
+                {cam.status !== "requesting" && cam.status !== "idle" && (
+                  <button
+                    type="button"
+                    onClick={() => photoInput.current?.click()}
+                    className="thai flex items-center gap-2 rounded-full border border-sand/50 px-4 py-2 text-sm text-cream hover:bg-paper/10"
+                    data-testid="photo-mode"
+                  >
+                    <ImagePlus size={15} /> ใช้รูปจากเครื่องแทนกล้อง
+                  </button>
                 )}
               </div>
             )}
