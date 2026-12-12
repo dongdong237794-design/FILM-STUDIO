@@ -655,6 +655,44 @@ console.log("\n[15] Full-resolution still via ImageCapture.takePhoto");
   await page.evaluate(() => { delete window.ImageCapture; });
 }
 
+console.log("\n[16] Rear lens selection (main camera first, switchable, remembered)");
+{
+  const c3 = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ["camera"] });
+  const p3 = await c3.newPage();
+  const errs3 = [];
+  p3.on("pageerror", (e) => errs3.push(e.message));
+  await p3.addInitScript(() => {
+    window.__gum = [];
+    const mk = (deviceId, label) => ({ kind: "videoinput", deviceId, label, groupId: "g" + deviceId });
+    navigator.mediaDevices.enumerateDevices = async () => [mk("L2", "camera2 2, facing back"), mk("F1", "camera2 1, facing front"), mk("L0", "camera2 0, facing back")];
+    const orig = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (c) => {
+      const v = c.video || {};
+      const exact = v.deviceId && v.deviceId.exact;
+      window.__gum.push(exact || (v.facingMode && v.facingMode.ideal) || "any");
+      const s = await orig({ video: true, audio: false });
+      const asked = exact || "L2"; // the browser's default rear pick is the wrong lens
+      s.getVideoTracks().forEach((t) => { const g = t.getSettings.bind(t); t.getSettings = () => ({ ...g(), deviceId: asked }); });
+      return s;
+    };
+  });
+  await p3.goto(BASE);
+  await p3.waitForFunction(() => document.querySelector('[data-testid="camera-status"]')?.textContent === "READY" && document.querySelector('[data-testid="lens-button"]'), null, { timeout: 20000 });
+  let gum = await p3.evaluate(() => window.__gum);
+  ok(gum[0] === "environment" && gum.includes("L0"), "phone opens on the main rear lens (camera2 0), not the browser's default pick", JSON.stringify(gum));
+  ok((await p3.textContent('[data-testid="lens-button"]')).replace(/\s/g, "").includes("1/2"), "lens button shows 1/2", await p3.textContent('[data-testid="lens-button"]'));
+  await p3.click('[data-testid="lens-button"]');
+  await p3.waitForFunction(() => window.__gum.includes("L2") && document.querySelector('[data-testid="camera-status"]')?.textContent === "READY", null, { timeout: 15000 });
+  await sleep(500);
+  ok((await p3.textContent('[data-testid="lens-button"]')).replace(/\s/g, "").includes("2/2"), "tapping switches to lens 2/2", await p3.textContent('[data-testid="lens-button"]'));
+  await p3.reload();
+  await p3.waitForFunction(() => document.querySelector('[data-testid="camera-status"]')?.textContent === "READY", null, { timeout: 20000 });
+  gum = await p3.evaluate(() => window.__gum);
+  ok(gum[0] === "L2", "chosen lens is remembered after reload", JSON.stringify(gum));
+  ok(errs3.length === 0, "no page errors with lens switching", errs3.join("; "));
+  await c3.close();
+}
+
 console.log("\n[12] Runtime errors");
 ok(errors.length === 0, "no uncaught errors in console", errors.length ? "\n" + errors.join("\n") : "");
 

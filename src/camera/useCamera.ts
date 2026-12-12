@@ -62,6 +62,35 @@ function classify(err: unknown): CameraStatus {
   return "error";
 }
 
+export interface Lens {
+  id: string;
+  label: string;
+}
+
+const LENS_KEY = "film-studio.lens";
+function readSavedLens(): string | null {
+  try {
+    return localStorage.getItem(LENS_KEY);
+  } catch {
+    return null;
+  }
+}
+function saveLens(id: string | null) {
+  try {
+    if (id) localStorage.setItem(LENS_KEY, id);
+    else localStorage.removeItem(LENS_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/** Rear cameras, main one first. Android names them "camera2 0, facing back": index 0 is the main logical camera. */
+export function rearLenses(devices: MediaDeviceInfo[]): Lens[] {
+  const rear = devices.filter((d) => d.kind === "videoinput" && /back|rear|environment/i.test(d.label));
+  const idx = (l: string) => Number(/camera2?\s*(\d+)/i.exec(l)?.[1] ?? 99);
+  return rear.sort((x, y) => idx(x.label) - idx(y.label)).map((d) => ({ id: d.deviceId, label: d.label }));
+}
+
 export function useCamera(videoRef: { current: HTMLVideoElement | null }) {
   const [status, setStatus] = useState<CameraStatus>("idle");
   const [detail, setDetail] = useState<string>("");
@@ -71,6 +100,10 @@ export function useCamera(videoRef: { current: HTMLVideoElement | null }) {
   const [resolution, setResolution] = useState<{ w: number; h: number } | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const facingRef = useRef<Facing>("environment");
+  const [lenses, setLenses] = useState<Lens[]>([]);
+  const [lensId, setLensId] = useState<string | null>(null);
+  const lensRef = useRef<string | null>(readSavedLens());
+  const autoLens = useRef(true);
   const reqId = useRef(0);
   const wantRunning = useRef(false);
   const [photoMode, setPhotoMode] = useState(false);
@@ -91,8 +124,9 @@ export function useCamera(videoRef: { current: HTMLVideoElement | null }) {
   const track = () => streamRef.current?.getVideoTracks()[0] ?? null;
 
   const start = useCallback(
-    async (want: Facing = facingRef.current) => {
+    async (want: Facing = facingRef.current, lens: string | null | undefined = undefined) => {
       wantRunning.current = true;
+      const deviceId = want === "environment" ? (lens === undefined ? lensRef.current : lens) : null;
       if (!window.isSecureContext) {
         setStatus("insecure");
         return;
@@ -105,33 +139,33 @@ export function useCamera(videoRef: { current: HTMLVideoElement | null }) {
       setStatus("requesting");
       setPhotoMode(false);
       stop();
-      const ideal = {
-        facingMode: { ideal: want },
+      const base = {
         width: { ideal: 1920 },
         height: { ideal: 1440 },
         frameRate: { ideal: 30, max: 30 },
       };
-      let stream: MediaStream;
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: ideal, audio: false });
-      } catch (e) {
-        const kind = classify(e);
-        // Retry with the loosest constraints before giving up on "not found".
-        if (kind === "notfound" || kind === "error") {
-          try {
-            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-          } catch (e2) {
-            if (id !== reqId.current) return;
-            setStatus(classify(e2));
-            setDetail((e2 as Error)?.message ?? "");
-            return;
-          }
-        } else {
-          if (id !== reqId.current) return;
-          setStatus(kind);
-          setDetail((e as Error)?.message ?? "");
-          return;
+      // Try the chosen lens first, then "any camera facing this way", then anything at all.
+      const attempts: MediaTrackConstraints[] = [];
+      if (deviceId) attempts.push({ ...base, deviceId: { exact: deviceId } });
+      attempts.push({ ...base, facingMode: { ideal: want } });
+      attempts.push({});
+      let stream: MediaStream | null = null;
+      let lastErr: unknown = null;
+      for (const video of attempts) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+          break;
+        } catch (e) {
+          lastErr = e;
+          const k = classify(e);
+          if (k === "denied" || k === "inuse") break;
         }
+      }
+      if (!stream) {
+        if (id !== reqId.current) return;
+        setStatus(classify(lastErr));
+        setDetail((lastErr as Error)?.message ?? "");
+        return;
       }
       if (id !== reqId.current) {
         stream.getTracks().forEach((t) => t.stop());
@@ -178,6 +212,18 @@ export function useCamera(videoRef: { current: HTMLVideoElement | null }) {
       try {
         const devices = await navigator.mediaDevices.enumerateDevices();
         setDeviceCount(devices.filter((d) => d.kind === "videoinput").length);
+        const list = want === "environment" ? rearLenses(devices) : [];
+        setLenses(list);
+        const current = t.getSettings?.().deviceId ?? null;
+        setLensId(current);
+        // First launch on a phone with several rear cameras: open the main one, like the stock camera app.
+        if (want === "environment" && autoLens.current && !lensRef.current && list.length > 1 && current && current !== list[0].id) {
+          autoLens.current = false;
+          lensRef.current = list[0].id;
+          void start("environment", list[0].id);
+          return;
+        }
+        autoLens.current = false;
       } catch {
         setDeviceCount(1);
       }
@@ -297,6 +343,16 @@ export function useCamera(videoRef: { current: HTMLVideoElement | null }) {
     }
   }, []);
 
+  /** Switch between the phone's rear lenses (main / ultra-wide / tele). The choice is remembered. */
+  const selectLens = useCallback(
+    (idToUse: string) => {
+      lensRef.current = idToUse;
+      saveLens(idToUse);
+      return start("environment", idToUse);
+    },
+    [start],
+  );
+
   const flip = useCallback(() => start(facingRef.current === "environment" ? "user" : "environment"), [start]);
 
   const pause = useCallback(() => {
@@ -412,6 +468,9 @@ export function useCamera(videoRef: { current: HTMLVideoElement | null }) {
     resolution,
     canFlip: deviceCount !== 1 && !photoMode,
     photoMode,
+    lenses,
+    lensId,
+    selectLens,
     start,
     startFromImage,
     takeStill,

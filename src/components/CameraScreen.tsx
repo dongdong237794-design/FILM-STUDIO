@@ -298,6 +298,25 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
               ) : null
             }
           >
+            {/* Rear lens switch: main / ultra-wide / tele, like the stock camera app */}
+            {cam.status === "ready" && cam.facing === "environment" && !cam.photoMode && cam.lenses.length > 1 && (
+              <button
+                type="button"
+                data-testid="lens-button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onPointerUp={(e) => e.stopPropagation()}
+                onClick={() => {
+                  const i = cam.lenses.findIndex((l) => l.id === cam.lensId);
+                  const next = cam.lenses[(i + 1) % cam.lenses.length];
+                  setZoomState(1);
+                  void cam.selectLens(next.id);
+                }}
+                className="thai absolute left-3 top-3 rounded-full bg-night/55 px-3 py-1.5 font-mono text-[11px] font-semibold text-cream backdrop-blur-sm"
+                aria-label="สลับเลนส์กล้องหลัง"
+              >
+                เลนส์ {Math.max(0, cam.lenses.findIndex((l) => l.id === cam.lensId)) + 1}/{cam.lenses.length}
+              </button>
+            )}
             {/* Zoom chips */}
             {cam.status === "ready" && (
               <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1.5 rounded-full bg-night/55 p-1 backdrop-blur-sm" data-testid="zoom-chips">
