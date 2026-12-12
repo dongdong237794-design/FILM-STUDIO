@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "archive-parts/**"
+      - "FILM-STUDIO.zip"
 
 permissions:
   contents: write
@@ -16,13 +16,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: true
-      - name: Replace repository with uploaded source
+      - name: Replace repository with uploaded ZIP
         shell: bash
         run: |
-          cat archive-parts/part-*.txt | base64 -d > /tmp/project-source.tar.xz
+          set -euo pipefail
+          mkdir -p /tmp/film-studio-restore
+          unzip -q FILM-STUDIO.zip -d /tmp/film-studio-restore
+          source_dir=/tmp/film-studio-restore/film-studio
+          test -f "$source_dir/package.json"
           find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-          tar -xJf /tmp/project-source.tar.xz -C .
-          rm -f /tmp/project-source.tar.xz
+          cp -a "$source_dir"/. .
+          rm -rf /tmp/film-studio-restore
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
