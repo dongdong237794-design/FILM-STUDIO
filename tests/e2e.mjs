@@ -693,6 +693,33 @@ console.log("\n[16] Rear lens selection (main camera first, switchable, remember
   await c3.close();
 }
 
+console.log("\n[17] Camera still releasing (NotReadableError) is retried");
+{
+  const c4 = await browser.newContext({ viewport: { width: 390, height: 844 }, permissions: ["camera"] });
+  const p4 = await c4.newPage();
+  await p4.addInitScript(() => {
+    window.__tries = 0;
+    const orig = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (c) => {
+      window.__tries++;
+      if (window.__tries <= 2) throw new DOMException("Could not start video source", "NotReadableError");
+      return orig(c);
+    };
+  });
+  await p4.goto(BASE);
+  await p4.waitForFunction(() => document.querySelector('[data-testid="camera-status"]')?.textContent === "READY", null, { timeout: 20000 });
+  ok((await p4.evaluate(() => window.__tries)) === 3, "two NotReadableErrors are retried, camera then opens", String(await p4.evaluate(() => window.__tries)));
+  await p4.close();
+  const p5 = await c4.newPage();
+  await p5.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("busy", "NotReadableError"); };
+  });
+  await p5.goto(BASE);
+  await p5.waitForSelector('[data-testid="camera-error"]', { timeout: 20000 });
+  ok(/ถูกใช้งาน/.test(await p5.textContent('[data-testid="camera-error"]')), "a camera that stays busy still reports 'in use'");
+  await c4.close();
+}
+
 console.log("\n[12] Runtime errors");
 ok(errors.length === 0, "no uncaught errors in console", errors.length ? "\n" + errors.join("\n") : "");
 

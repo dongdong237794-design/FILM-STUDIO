@@ -62,6 +62,8 @@ function classify(err: unknown): CameraStatus {
   return "error";
 }
 
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
 export interface Lens {
   id: string;
   label: string;
@@ -138,6 +140,7 @@ export function useCamera(videoRef: { current: HTMLVideoElement | null }) {
       const id = ++reqId.current;
       setStatus("requesting");
       setPhotoMode(false);
+      const hadStream = !!streamRef.current;
       stop();
       const base = {
         width: { ideal: 1920 },
@@ -151,14 +154,22 @@ export function useCamera(videoRef: { current: HTMLVideoElement | null }) {
       attempts.push({});
       let stream: MediaStream | null = null;
       let lastErr: unknown = null;
-      for (const video of attempts) {
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
-          break;
-        } catch (e) {
-          lastErr = e;
-          const k = classify(e);
-          if (k === "denied" || k === "inuse") break;
+      // Android releases the previous camera asynchronously: reopening at once (lens switch, flip)
+      // fails with NotReadableError. Give it a moment, and retry that error before giving up.
+      if (hadStream) await sleep(350);
+      outer: for (const video of attempts) {
+        for (let tries = 0; tries < 3; tries++) {
+          if (id !== reqId.current) return;
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+            break outer;
+          } catch (e) {
+            lastErr = e;
+            const k = classify(e);
+            if (k === "denied") break outer;
+            if (k !== "inuse") break; // other constraints may work
+            await sleep(tries === 0 ? 500 : 1000);
+          }
         }
       }
       if (!stream) {
