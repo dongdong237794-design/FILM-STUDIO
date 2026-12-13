@@ -1,6 +1,8 @@
 # Builds an installable Android APK (debug-signed) from this project.
 # Use: push the project to GitHub -> Actions tab -> "Build Android APK" -> Run workflow -> download "film-studio-apk".
 name: Build Android APK
+permissions:
+  contents: write
 on:
   workflow_dispatch:
   push:
@@ -29,6 +31,11 @@ jobs:
           mkdir -p "$JAVA_DIR"
           cp native/PhotoSaverPlugin.java native/MainActivity.java "$JAVA_DIR/"
           npx cap sync android
+      - name: Use the same signing key on every build
+        run: |
+          # A new random debug key per CI run makes Android refuse to install a build over the previous one.
+          mkdir -p ~/.android
+          cp native/debug.keystore ~/.android/debug.keystore
       - name: Build APK
         working-directory: android
         run: ./gradlew assembleDebug
@@ -36,3 +43,13 @@ jobs:
         with:
           name: film-studio-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish to the "latest" release (direct download link)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk film-studio.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest film-studio.apk --target "${{ github.sha }}" \
+            --title "Film Studio APK (build ${{ github.run_number }})" \
+            --notes "Latest debug APK built from ${{ github.sha }}. Open this page on the phone, tap film-studio.apk, then install. The first time after this key change, uninstall the old Film Studio app first."

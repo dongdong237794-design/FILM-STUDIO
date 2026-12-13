@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Aperture, CameraOff, Flashlight, ImagePlus, Images, RefreshCw, SlidersHorizontal, SwitchCamera, Volume2, VolumeX, Film, Zap, ZapOff } from "lucide-react";
 import type { CSSProperties } from "react";
 import { skinFor } from "../film/skins";
+import { BUILD } from "../version";
 import { Ruler } from "./Ruler";
 import { useManual } from "../camera/useManual";
 import { measureLuma } from "../camera/meter";
@@ -841,6 +842,9 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
             <b className="font-semibold text-espresso">แฟลช</b> OFF ปิด · AUTO ยิงเมื่อมืด · ON ยิงทุกภาพ · TORCH เปิดไฟค้าง กล้องหน้าใช้แสงจากหน้าจอ
           </li>
         </ul>
+        <p className="mt-5 text-center font-mono text-[10px] text-umber" data-testid="build-id">
+          FILM STUDIO · build {BUILD}
+        </p>
       </Sheet>
     </div>
   );
