@@ -95,11 +95,11 @@ export function Viewer({ photos, index, onIndex, onClose, onEdit, onDelete, noti
 
   const download = async () => {
     try {
-      const where = await downloadBlob(photo.processed, fileName(photo));
-      notify(where === "gallery" ? "บันทึกลงแกลเลอรีแล้ว · อัลบั้ม Film Studio" : "กำลังดาวน์โหลดภาพที่ล้างฟิล์มแล้ว");
+      const r = await downloadBlob(photo.processed, fileName(photo));
+      notify(r.where === "gallery" ? `บันทึกแล้ว · ${r.path ?? "Pictures/Film Studio"} (เปิดแอปแกลเลอรี > อัลบั้ม Film Studio)` : "กำลังดาวน์โหลดภาพที่ล้างฟิล์มแล้ว");
     } catch (e) {
-      const m = (e as Error)?.message ?? "";
-      notify(m === "android-too-old" ? "Android รุ่นนี้เก่าเกินไปสำหรับบันทึกอัตโนมัติ" : "บันทึกไม่สำเร็จ ลองอีกครั้ง");
+      const m = (e as { message?: string })?.message ?? String(e);
+      notify(m === "android-too-old" ? "Android รุ่นนี้เก่าเกินไปสำหรับบันทึกอัตโนมัติ" : `บันทึกไม่สำเร็จ: ${m}`);
     }
   };
   const share = async () => {

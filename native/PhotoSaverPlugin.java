@@ -7,6 +7,7 @@ import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
+import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -51,7 +52,10 @@ public class PhotoSaverPlugin extends Plugin {
             values.clear();
             values.put(MediaStore.Images.Media.IS_PENDING, 0);
             resolver.update(uri, values, null, null);
-            call.resolve();
+            JSObject out = new JSObject();
+            out.put("uri", uri.toString());
+            out.put("path", Environment.DIRECTORY_PICTURES + "/Film Studio/" + name);
+            call.resolve(out);
         } catch (Exception e) {
             if (uri != null) {
                 try {

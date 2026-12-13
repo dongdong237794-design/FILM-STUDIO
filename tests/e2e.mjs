@@ -897,7 +897,7 @@ console.log("\n[21] Android app: save to the phone's gallery");
     window.__saved = [];
     window.Capacitor = {
       isNativePlatform: () => true,
-      registerPlugin: (n) => ({ save: async (o) => { if (n !== "PhotoSaver") throw new Error("wrong plugin"); window.__saved.push({ name: o.name, mime: o.mime, len: o.data.length, head: o.data.slice(0, 4) }); } }),
+      registerPlugin: (n) => ({ save: async (o) => { if (n !== "PhotoSaver") throw new Error("wrong plugin"); window.__saved.push({ name: o.name, mime: o.mime, len: o.data.length, head: o.data.slice(0, 4) }); return { uri: "content://media/1", path: "Pictures/Film Studio/" + o.name }; } }),
     };
   });
   pg.on("pageerror", (e) => errors.push("pageerror(native): " + e.message));
@@ -911,7 +911,7 @@ console.log("\n[21] Android app: save to the phone's gallery");
   await pg.waitForFunction(() => window.__saved.length === 1, null, { timeout: 8000 });
   const saved = await pg.evaluate(() => window.__saved[0]);
   ok(/\.jpg$/.test(saved.name) && saved.mime === "image/jpeg" && saved.head === "/9j/" && saved.len > 1000, "native plugin receives a JPEG with a proper name", JSON.stringify(saved));
-  ok(/บันทึกลงแกลเลอรี/.test(await pg.locator('[data-testid="toast"]').textContent()), "toast confirms the gallery save");
+  ok(/Pictures\/Film Studio\/.*\.jpg/.test(await pg.locator('[data-testid="toast"]').textContent()), "toast names the album and file");
   await pg.close();
 }
 

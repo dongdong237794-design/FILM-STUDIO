@@ -113,7 +113,7 @@ export function Toast({ message }: { message: string | null }) {
   if (!message) return null;
   return (
     <div className="pointer-events-none fixed inset-x-0 top-[calc(104px+env(safe-area-inset-top))] z-[60] flex justify-center px-4">
-      <div role="status" className="sk-toast thai animate-rise rounded-full px-4 py-2 text-sm" data-testid="toast">
+      <div role="status" className="sk-toast thai animate-rise max-w-[92vw] rounded-2xl px-4 py-2 text-center text-sm leading-snug" data-testid="toast">
         {message}
       </div>
     </div>

@@ -46,7 +46,7 @@ export default function App() {
   const notify = useCallback((msg: string) => {
     setToast(msg);
     window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 2600);
+    toastTimer.current = window.setTimeout(() => setToast(null), Math.min(7000, 2600 + msg.length * 35));
   }, []);
 
   // Load saved prefs, roll and photos from IndexedDB.
