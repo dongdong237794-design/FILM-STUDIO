@@ -55,7 +55,7 @@ function Row({ look, onUpdate, onDelete, onPick }: { look: SavedLook; onUpdate: 
       <div className="mt-2 flex items-center justify-between gap-2">
         {confirm ? (
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => onDelete(look.id)} className="thai rounded-lg bg-danger px-3 py-1.5 text-xs font-semibold text-paper" data-testid="look-delete-yes">
+            <button type="button" onClick={() => onDelete(look.id)} className="thai rounded-lg bg-danger px-3 py-1.5 text-xs font-semibold text-white" data-testid="look-delete-yes">
               ลบโทนนี้
             </button>
             <button type="button" onClick={() => setConfirm(false)} className="thai rounded-lg px-3 py-1.5 text-xs text-brown">

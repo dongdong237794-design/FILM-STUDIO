@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { CameraScreen, type CameraPrefs } from "./components/CameraScreen";
 import { Gallery } from "./components/Gallery";
 import { Viewer } from "./components/Viewer";
@@ -10,7 +10,8 @@ import { DEFAULT_EFFECTS, type PhotoRecord, type RollState, type SavedLook } fro
 import { uid } from "./lib/util";
 import { LooksContext } from "./lib/looks";
 import { createLook } from "./film/look";
-import { DEFAULT_SELECTION } from "./film/selection";
+import { DEFAULT_SELECTION, presetInfo, resolveSelection } from "./film/selection";
+import { skinFor } from "./film/skins";
 
 const DEFAULT_PREFS: CameraPrefs = {
   preset: "portra-400",
@@ -176,11 +177,17 @@ export default function App() {
 
   const looksApi = useMemo(() => ({ looks, openLooks: (onPick: (id: string) => void) => setLookSheet({ onPick }) }), [looks]);
 
+  // The body the camera currently wears. Everything outside the viewfinder (sheets, toasts, contact sheet) follows it.
+  const skin = useMemo(() => {
+    const r = resolveSelection(prefs.preset, looks);
+    return skinFor(presetInfo({ preset: r.preset, look: r.look }).maker);
+  }, [prefs.preset, looks]);
+
   const cameraActive = loaded && view === "camera" && viewer === null && !editing;
 
   return (
     <LooksContext.Provider value={looksApi}>
-    <div className="h-full w-full overflow-hidden bg-beige">
+    <div className="sk-root h-full w-full overflow-hidden" style={skin.vars as CSSProperties} data-skin={skin.id}>
       <div className={view === "camera" ? "h-full" : "hidden"}>
         <CameraScreen
           prefs={prefs}
@@ -195,7 +202,7 @@ export default function App() {
           notify={notify}
         />
       </div>
-      {view === "gallery" && <Gallery photos={photos} onOpen={(i) => setViewer(i)} onBack={() => setView("camera")} />}
+      {view === "gallery" && <Gallery photos={photos} skin={skin} onOpen={(i) => setViewer(i)} onBack={() => setView("camera")} />}
       {viewer !== null && photos[viewer] && (
         <Viewer
           photos={photos}

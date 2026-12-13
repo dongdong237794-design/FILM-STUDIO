@@ -37,7 +37,7 @@ export function Toggle({
         }`}
       >
         <span
-          className={`absolute top-0.5 h-5 w-5 rounded-full bg-paper shadow transition-transform ${
+          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
             checked ? "translate-x-[18px]" : "translate-x-0.5"
           }`}
         />
@@ -58,9 +58,8 @@ export function Sheet({ open, onClose, title, children, tone = "light" }: { open
     <div className="fixed inset-0 z-40 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={title}>
       <button type="button" aria-label="ปิด" className="absolute inset-0 animate-fade bg-night/50" onClick={onClose} />
       <div
-        className={`relative max-h-[82dvh] w-full max-w-[560px] animate-rise overflow-y-auto rounded-t-2xl px-[max(16px,env(safe-area-inset-left))] pb-[calc(16px+env(safe-area-inset-bottom))] pt-3 shadow-2xl ${
-          tone === "dark" ? "bg-espresso text-cream" : "plate text-espresso"
-        }`}
+        data-tone={tone}
+        className="sk-panel relative max-h-[82dvh] w-full max-w-[560px] animate-rise overflow-y-auto rounded-t-2xl px-[max(16px,env(safe-area-inset-left))] pb-[calc(16px+env(safe-area-inset-bottom))] pt-3 shadow-2xl"
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-sand" />
         <h2 className="engraved mb-3 text-[11px] font-semibold text-umber">{title}</h2>
@@ -89,7 +88,7 @@ export function Confirm({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center px-6" role="alertdialog" aria-modal="true" aria-label={title}>
       <div className="absolute inset-0 animate-fade bg-night/60" onClick={onCancel} />
-      <div className="plate relative w-full max-w-xs animate-rise rounded-xl p-5 text-espresso shadow-2xl">
+      <div className="sk-panel relative w-full max-w-xs animate-rise rounded-xl border p-5 text-espresso shadow-2xl" style={{ borderColor: "var(--sk-line)" }}>
         <h2 className="thai text-base font-semibold">{title}</h2>
         <p className="thai mt-1.5 text-sm leading-relaxed text-brown">{body}</p>
         <div className="mt-5 flex justify-end gap-2">
@@ -100,7 +99,7 @@ export function Confirm({
             type="button"
             onClick={onConfirm}
             data-testid="confirm-yes"
-            className="thai rounded-lg bg-danger px-4 py-2 text-sm font-semibold text-paper hover:brightness-110"
+            className="thai rounded-lg bg-danger px-4 py-2 text-sm font-semibold text-white hover:brightness-110"
           >
             {confirmLabel}
           </button>
@@ -114,7 +113,7 @@ export function Toast({ message }: { message: string | null }) {
   if (!message) return null;
   return (
     <div className="pointer-events-none fixed inset-x-0 top-[calc(104px+env(safe-area-inset-top))] z-[60] flex justify-center px-4">
-      <div role="status" className="thai animate-rise rounded-full bg-espresso/95 px-4 py-2 text-sm text-cream shadow-lg" data-testid="toast">
+      <div role="status" className="sk-toast thai animate-rise rounded-full px-4 py-2 text-sm" data-testid="toast">
         {message}
       </div>
     </div>

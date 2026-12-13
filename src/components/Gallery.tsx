@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { ChevronLeft, Camera } from "lucide-react";
 import type { PhotoRecord } from "../types";
 import { presetInfo } from "../film/selection";
 import { formatBytes, thaiDate, useObjectURL } from "../lib/util";
 import { storageEstimate } from "../storage/db";
+import { screenVars, type BodySkin } from "../film/skins";
 
 function Thumb({ photo, onOpen }: { photo: PhotoRecord; onOpen: () => void }) {
   const url = useObjectURL(photo.thumb);
@@ -21,12 +22,13 @@ function Thumb({ photo, onOpen }: { photo: PhotoRecord; onOpen: () => void }) {
 }
 
 interface Props {
+  skin: BodySkin;
   photos: PhotoRecord[];
   onOpen: (index: number) => void;
   onBack: () => void;
 }
 
-export function Gallery({ photos, onOpen, onBack }: Props) {
+export function Gallery({ skin, photos, onOpen, onBack }: Props) {
   const [usage, setUsage] = useState<string | null>(null);
   useEffect(() => {
     storageEstimate().then((e) => e && setUsage(formatBytes(e.usage)));
@@ -43,15 +45,17 @@ export function Gallery({ photos, onOpen, onBack }: Props) {
   }, [photos]);
 
   return (
-    <div className="leather mx-auto flex h-full w-full max-w-[960px] flex-col text-cream">
-      <header className="flex items-center gap-2 px-[max(12px,env(safe-area-inset-left))] pb-3 pt-[calc(12px+env(safe-area-inset-top))]">
-        <button type="button" onClick={onBack} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-paper/10" aria-label="กลับไปที่กล้อง" data-testid="gallery-back">
+    <div className="sk-dark mx-auto flex h-full w-full max-w-[960px] flex-col bg-night text-cream" style={screenVars(skin) as CSSProperties} data-skin={skin.id} data-testid="gallery">
+      <header className="sk-top flex items-center gap-2 px-[max(12px,env(safe-area-inset-left))] pb-2.5 pt-[calc(10px+env(safe-area-inset-top))]">
+        <button type="button" onClick={onBack} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-black/10" aria-label="กลับไปที่กล้อง" data-testid="gallery-back">
           <ChevronLeft size={22} />
         </button>
         <div className="min-w-0 flex-1">
-          <h1 className="text-[15px] font-bold leading-tight tracking-[0.2em] [font-stretch:120%]">CONTACT SHEET</h1>
-          <p className="thai text-[11px] text-sand">
-            {photos.length} ภาพ{usage ? ` · ใช้พื้นที่ ${usage}` : ""} · เก็บในเครื่องเท่านั้น
+          <h1 className="sk-wordmark truncate" style={{ letterSpacing: `${Math.min(skin.tracking, 0.3)}em` }}>
+            CONTACT SHEET
+          </h1>
+          <p className="engraved mt-1 truncate text-[8.5px] opacity-70">
+            {skin.wordmark} · {photos.length} เฟรม{usage ? ` · ${usage}` : ""} · เก็บในเครื่องนี้เท่านั้น
           </p>
         </div>
       </header>
@@ -60,8 +64,8 @@ export function Gallery({ photos, onOpen, onBack }: Props) {
         {photos.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
             <Camera size={36} strokeWidth={1.25} className="text-sand" />
-            <p className="thai text-sm text-sand">ยังไม่มีภาพ กลับไปที่กล้องแล้วกดชัตเตอร์เพื่อเริ่มม้วนแรก</p>
-            <button type="button" onClick={onBack} className="thai rounded-full bg-paper px-4 py-2 text-sm font-semibold text-espresso">
+            <p className="thai text-sm text-sand">ม้วนนี้ยังว่าง กลับไปที่กล้องแล้วกดชัตเตอร์เพื่อถ่ายเฟรมแรก</p>
+            <button type="button" onClick={onBack} className="thai rounded-full bg-amber px-4 py-2 text-sm font-semibold text-night">
               ไปที่กล้อง
             </button>
           </div>
@@ -71,9 +75,9 @@ export function Gallery({ photos, onOpen, onBack }: Props) {
             return (
               <section key={r.id} className="mb-6">
                 <div className="mb-2 flex items-baseline justify-between gap-2 border-b border-paper/10 pb-1.5">
-                  <h2 className="font-mono text-[11px] font-semibold tracking-wider text-amber-soft">ROLL {String(rolls.length - ri).padStart(2, "0")}</h2>
+                  <h2 className="font-mono text-[11px] font-semibold tracking-wider text-amber">ROLL {String(rolls.length - ri).padStart(2, "0")}</h2>
                   <span className="thai truncate text-[11px] text-sand">
-                    {thaiDate(first.createdAt)} · {r.items.length} ภาพ
+                    {thaiDate(first.createdAt)} · {r.items.length} เฟรม
                   </span>
                 </div>
                 <div className="grid grid-cols-3 gap-x-2 gap-y-3 sm:grid-cols-4 md:grid-cols-6">

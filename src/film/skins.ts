@@ -166,3 +166,21 @@ export function skinFor(maker: string): BodySkin {
   if (m.includes("cinestill")) return SKINS.cinestill;
   return SKINS.studio;
 }
+
+/**
+ * Colours for the screens that show your pictures (contact sheet, viewer, editor).
+ * Light bodies such as the instant camera keep their top plate but give the picture
+ * area a dark ground, so tone and contrast are judged on a neutral surface.
+ */
+export function screenVars(skin: BodySkin): Record<string, string> {
+  if (!skin.light) return skin.vars;
+  return {
+    ...skin.vars,
+    "--sk-body": "#1b1a18",
+    "--sk-plate": "linear-gradient(180deg,#262523,#1c1b19)",
+    "--sk-ink": "#efede6",
+    "--sk-dim": "#9a978c",
+    "--sk-line": "rgba(255,255,255,.12)",
+    "--sk-btn": "rgba(255,255,255,.07)",
+  };
+}

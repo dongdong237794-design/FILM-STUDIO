@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { ChevronLeft, ChevronRight, Download, Pencil, Share2, Trash2, X } from "lucide-react";
 import type { PhotoRecord } from "../types";
 import { presetInfo } from "../film/selection";
 import { canShareFiles, downloadBlob, fileName, formatBytes, formatEV, shareBlob, thaiDate, useObjectURL } from "../lib/util";
 import { Confirm } from "./ui";
+import { screenVars, skinFor } from "../film/skins";
+import { ssLabel } from "../camera/manual";
 
 function Slide({ photo, near }: { photo: PhotoRecord; near: boolean }) {
   const full = useObjectURL(near ? photo.processed : null);
@@ -76,6 +78,19 @@ export function Viewer({ photos, index, onIndex, onClose, onEdit, onDelete, noti
 
   if (!photo) return null;
   const preset = presetInfo(photo.settings);
+  const skin = skinFor(preset.maker);
+  const shot = photo.settings.shot;
+  const dash = "—";
+  const cells: { k: string; v: string; on?: boolean; wide?: boolean }[] = [
+    { k: "FILM", v: preset.name, wide: true },
+    { k: "MODE", v: shot?.mode ?? dash },
+    { k: "SS", v: shot?.ss ? ssLabel(shot.ss) : shot ? "AUTO" : dash },
+    { k: "ISO", v: shot?.iso ? String(shot.iso) : shot ? "AUTO" : dash },
+    { k: "EV", v: formatEV(photo.settings.exposure), on: Math.abs(photo.settings.exposure) > 0.04 },
+    { k: "WB", v: shot ? (shot.wb ? `${shot.wb}K` : "AUTO") : dash },
+    { k: "FLASH", v: shot ? (shot.flash ? "ON" : "OFF") : dash, on: !!shot?.flash },
+  ];
+
 
   const download = async () => {
     try {
@@ -93,20 +108,20 @@ export function Viewer({ photos, index, onIndex, onClose, onEdit, onDelete, noti
   const btn = "flex flex-col items-center gap-1 rounded-lg px-3 py-1.5 text-cream hover:bg-paper/10";
 
   return (
-    <div className="fixed inset-0 z-30 flex flex-col bg-night text-cream" role="dialog" aria-label="ดูภาพเต็มจอ" data-testid="viewer">
-      <header className="flex items-center gap-2 px-[max(8px,env(safe-area-inset-left))] pb-2 pt-[calc(8px+env(safe-area-inset-top))]">
-        <button type="button" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-paper/10" aria-label="ปิด" data-testid="viewer-close">
+    <div className="sk-dark fixed inset-0 z-30 flex flex-col bg-night text-cream" style={screenVars(skin) as CSSProperties} data-skin={skin.id} role="dialog" aria-label="ดูภาพเต็มจอ" data-testid="viewer">
+      <header className="sk-top flex items-center gap-2 px-[max(8px,env(safe-area-inset-left))] pb-2 pt-[calc(8px+env(safe-area-inset-top))]">
+        <button type="button" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-black/10" aria-label="ปิด" data-testid="viewer-close">
           <X size={22} />
         </button>
         <div className="min-w-0 flex-1 text-center">
-          <div className="font-mono text-xs font-semibold text-amber-soft">
+          <div className="sk-wordmark truncate" style={{ letterSpacing: `${Math.min(skin.tracking, 0.3)}em` }}>
+            {skin.wordmark}
+          </div>
+          <div className="engraved mt-1 truncate text-[8.5px] opacity-70" data-testid="viewer-film">
             ▸{photo.frameNo}A · {preset.maker} {preset.name}
           </div>
-          <div className="thai truncate text-[11px] text-sand">
-            {thaiDate(photo.settings.takenAt, true)} · {photo.width}×{photo.height} · {formatBytes(photo.processed.size)} · EV {formatEV(photo.settings.exposure)}
-          </div>
         </div>
-        <div className="w-10 text-right font-mono text-[11px] text-sand">
+        <div className="sk-lcd flex h-9 min-w-[56px] items-center justify-center rounded-md px-2 font-mono text-[12px] text-amber-soft" data-testid="viewer-counter">
           {index + 1}/{photos.length}
         </div>
       </header>
@@ -129,24 +144,39 @@ export function Viewer({ photos, index, onIndex, onClose, onEdit, onDelete, noti
         )}
       </div>
 
-      <footer className="flex items-center justify-around px-4 pb-[calc(10px+env(safe-area-inset-bottom))] pt-2">
+      {/* Data back: how the frame was made, like the back of a film camera */}
+      <section className="sk-plate px-[max(12px,env(safe-area-inset-left))] pb-1 pt-2.5" aria-label="ข้อมูลเฟรม" data-testid="data-back">
+        <div className="mx-auto grid max-w-[560px] grid-cols-4 gap-1.5">
+          {cells.map((c) => (
+            <div key={c.k} className={`sk-cell ${c.wide ? "col-span-2" : ""}`} data-on={c.on ? "true" : undefined} data-testid={`db-${c.k.toLowerCase().replace(/\s/g, "-")}`}>
+              <span className="k engraved">{c.k}</span>
+              <span className="v">{c.v}</span>
+            </div>
+          ))}
+        </div>
+        <p className="thai mx-auto mt-1.5 max-w-[560px] truncate text-center text-[10.5px] text-sand" data-testid="viewer-meta">
+          {thaiDate(photo.settings.takenAt, true)} · {photo.width}×{photo.height} px · {formatBytes(photo.processed.size)}{shot?.lens ? ` · เลนส์ ${shot.lens}` : ""}
+        </p>
+      </section>
+
+      <footer className="sk-plate flex items-center justify-around px-4 pb-[calc(10px+env(safe-area-inset-bottom))] pt-1.5" style={{ boxShadow: "inset 0 1px 0 var(--sk-line)" }}>
         <button type="button" className={btn} onClick={() => onEdit(photo)} data-testid="viewer-edit">
           <Pencil size={20} strokeWidth={1.75} />
-          <span className="thai text-[11px]">แก้ไข</span>
+          <span className="thai text-[11px]">ห้องมืด</span>
         </button>
         <button type="button" className={btn} onClick={download} data-testid="viewer-download">
           <Download size={20} strokeWidth={1.75} />
-          <span className="thai text-[11px]">ดาวน์โหลด</span>
+          <span className="thai text-[11px]">บันทึกไฟล์</span>
         </button>
         {canShare && (
           <button type="button" className={btn} onClick={share}>
             <Share2 size={20} strokeWidth={1.75} />
-            <span className="thai text-[11px]">แชร์ / บันทึกลงรูปภาพ</span>
+            <span className="thai text-[11px]">ส่งต่อ / ลงอัลบั้ม</span>
           </button>
         )}
         <button type="button" className={btn} onClick={() => setConfirm(true)} data-testid="viewer-delete">
           <Trash2 size={20} strokeWidth={1.75} />
-          <span className="thai text-[11px]">ลบ</span>
+          <span className="thai text-[11px]">ทิ้งเฟรม</span>
         </button>
       </footer>
 

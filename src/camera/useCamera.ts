@@ -29,6 +29,12 @@ export interface CameraCaps {
   torch: boolean;
   /** The phone can fire its flash with a still (ImageCapture fillLightMode "flash"). */
   fillFlash: boolean;
+  /** Manual exposure / white balance ranges, when the camera lets a page set them. */
+  iso: Range | null;
+  exposureTime: Range | null;
+  colorTemperature: Range | null;
+  exposureModes: string[];
+  wbModes: string[];
 }
 
 /** Image-capture constraints that lib.dom does not type yet. */
@@ -40,10 +46,14 @@ interface ExtendedCaps extends MediaTrackCapabilities {
   focusDistance?: Range;
   pointsOfInterest?: unknown;
   torch?: boolean;
+  iso?: Range;
+  exposureTime?: Range;
+  colorTemperature?: Range;
+  whiteBalanceMode?: string[];
 }
 type ExtConstraint = MediaTrackConstraintSet & Record<string, unknown>;
 
-const NO_CAPS: CameraCaps = { zoom: null, exposure: null, focusModes: [], focusDistance: null, pointsOfInterest: false, torch: false, fillFlash: false };
+const NO_CAPS: CameraCaps = { zoom: null, exposure: null, focusModes: [], focusDistance: null, pointsOfInterest: false, torch: false, fillFlash: false, iso: null, exposureTime: null, colorTemperature: null, exposureModes: [], wbModes: [] };
 
 const MESSAGES: Record<Exclude<CameraStatus, "idle" | "requesting" | "ready">, string> = {
   denied: "เบราว์เซอร์ไม่ได้รับอนุญาตให้ใช้กล้อง กดไอคอนแม่กุญแจหรือ “aA” ที่แถบที่อยู่ เลือกอนุญาตกล้อง แล้วกดลองอีกครั้ง",
@@ -112,6 +122,7 @@ export function useCamera(videoRef: { current: HTMLVideoElement | null }) {
   const lensRef = useRef<string | null>(readSavedLens());
   const autoLens = useRef(true);
   const reqId = useRef(0);
+  const photoCapsRef = useRef<{ fillLightMode?: string[] } | null>(null);
   const wantRunning = useRef(false);
   const [photoMode, setPhotoMode] = useState(false);
   const photoTimer = useRef<number | null>(null);
@@ -222,22 +233,32 @@ export function useCamera(videoRef: { current: HTMLVideoElement | null }) {
         pointsOfInterest: "pointsOfInterest" in c,
         torch: c.torch === true,
         fillFlash: false,
+        iso: c.iso && c.iso.max > c.iso.min ? c.iso : null,
+        exposureTime: c.exposureTime && c.exposureTime.max > c.exposureTime.min ? c.exposureTime : null,
+        colorTemperature: c.colorTemperature && c.colorTemperature.max > c.colorTemperature.min ? c.colorTemperature : null,
+        exposureModes: c.exposureMode ?? [],
+        wbModes: c.whiteBalanceMode ?? [],
       };
-      setCaps(nextCaps);
-      // Does the photo pipeline offer a real flash? (asynchronous, so it lights the button up a moment later)
+      // Find out what the photo pipeline can do BEFORE the camera reports ready, so the very
+      // first shot after opening or switching lens already knows whether a real flash exists.
+      photoCapsRef.current = null;
       try {
         const ICtor = (window as unknown as { ImageCapture?: new (t: MediaStreamTrack) => { getPhotoCapabilities(): Promise<{ fillLightMode?: string[] }> } }).ImageCapture;
-        if (ICtor && want === "environment") {
-          void new ICtor(t)
-            .getPhotoCapabilities()
-            .then((pc) => {
-              if (pc.fillLightMode?.includes("flash") && streamRef.current?.getVideoTracks()[0] === t) setCaps((c) => ({ ...c, fillFlash: true }));
-            })
-            .catch(() => {});
+        if (ICtor) {
+          const pc = await Promise.race([new ICtor(t).getPhotoCapabilities(), new Promise<null>((r) => setTimeout(() => r(null), 800))]);
+          if (pc) {
+            photoCapsRef.current = pc;
+            nextCaps.fillFlash = pc.fillLightMode?.includes("flash") === true;
+          }
         }
       } catch {
-        /* no ImageCapture */
+        /* no ImageCapture, or the camera refused to answer */
       }
+      if (id !== reqId.current) {
+        stream.getTracks().forEach((x) => x.stop());
+        return;
+      }
+      setCaps(nextCaps);
       if (nextCaps.focusModes.includes("continuous")) {
         t.applyConstraints({ advanced: [{ focusMode: "continuous" } as ExtConstraint] }).catch(() => {});
       }
@@ -359,31 +380,22 @@ export function useCamera(videoRef: { current: HTMLVideoElement | null }) {
    * (≈2 MP, heavily compressed, no HDR/denoise), this uses the phone's photo pipeline.
    * Returns null when unsupported or slow so the caller can fall back to a video frame.
    */
-  const takeStill = useCallback(async (flash: "off" | "auto" | "on" = "off"): Promise<{ blob: Blob; flashed: boolean } | null> => {
+  const takeStill = useCallback(async (fill: "off" | "auto" | "flash" = "off"): Promise<{ blob: Blob; flashed: boolean } | null> => {
     const t = track();
-    type IC = { takePhoto(o?: Record<string, unknown>): Promise<Blob>; getPhotoCapabilities?(): Promise<{ fillLightMode?: string[] }> };
+    type IC = { takePhoto(o?: Record<string, unknown>): Promise<Blob> };
     const ICtor = (window as unknown as { ImageCapture?: new (t: MediaStreamTrack) => IC }).ImageCapture;
     if (!t || photoRef.current || !ICtor || t.readyState !== "live") return null;
-    const timeout = () => new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), 6000));
+    const withTimeout = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
     try {
       const ic = new ICtor(t);
-      let blob: Blob | null = null;
-      let flashed = false;
-      if (flash !== "off") {
-        // Real flash through the phone's photo pipeline, when it offers one.
-        const modes = (await ic.getPhotoCapabilities?.().catch(() => null))?.fillLightMode ?? [];
-        const want = flash === "on" ? "flash" : "auto";
-        if (modes.includes(want)) {
-          try {
-            blob = await Promise.race([ic.takePhoto({ fillLightMode: want }), timeout()]);
-            flashed = flash === "on";
-          } catch {
-            blob = null;
-          }
-        }
+      if (fill !== "off") {
+        // The phone's own flash: no retry without the flash here, the caller decides what to do next.
+        if (!photoCapsRef.current?.fillLightMode?.includes(fill)) return null;
+        const blob = await withTimeout(ic.takePhoto({ fillLightMode: fill }), 5000);
+        return blob && blob.size > 2000 ? { blob, flashed: true } : null;
       }
-      if (!blob) blob = await Promise.race([ic.takePhoto(), timeout()]);
-      return blob && blob.size > 2000 ? { blob, flashed } : null;
+      const blob = await withTimeout(ic.takePhoto(), 6000);
+      return blob && blob.size > 2000 ? { blob, flashed: false } : null;
     } catch {
       return null;
     }
@@ -395,10 +407,30 @@ export function useCamera(videoRef: { current: HTMLVideoElement | null }) {
     if (!t) return false;
     try {
       await t.applyConstraints({ advanced: [{ torch: on } as ExtConstraint] });
+      // Some phones accept the constraint but do not light the LED; the settings tell the truth when they report it.
+      const actual = (t.getSettings?.() as { torch?: boolean } | undefined)?.torch;
+      return actual === undefined ? true : actual === on;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  /** Apply advanced (image-capture) constraints in one go. Resolves false when the device refuses. */
+  const applyAdvanced = useCallback(async (c: Record<string, unknown>) => {
+    const t = track();
+    if (!t) return false;
+    try {
+      await t.applyConstraints({ advanced: [c as ExtConstraint] });
       return true;
     } catch {
       return false;
     }
+  }, []);
+
+  /** What the camera is actually doing right now (exposure time in 100 µs units, ISO, Kelvin, torch). */
+  const readSettings = useCallback((): { exposureTime?: number; iso?: number; colorTemperature?: number; torch?: boolean } => {
+    const t = track();
+    return ((t?.getSettings?.() ?? {}) as { exposureTime?: number; iso?: number; colorTemperature?: number; torch?: boolean }) || {};
   }, []);
 
   /** Switch between the phone's rear lenses (main / ultra-wide / tele). The choice is remembered. */
@@ -533,6 +565,8 @@ export function useCamera(videoRef: { current: HTMLVideoElement | null }) {
     startFromImage,
     takeStill,
     setTorch,
+    applyAdvanced,
+    readSettings,
     pause,
     flip,
     setZoom,

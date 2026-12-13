@@ -96,3 +96,10 @@ FAKE_VIDEO=$PWD/tests/fixtures/scene.y4m node tests/e2e.mjs http://localhost:417
 ## หน้าตากล้องเปลี่ยนตามยี่ห้อฟิล์ม
 
 ตัวกล้อง (สีบอดี้ แผ่นด้านบน กรอบจอ ปุ่มชัตเตอร์ สีเน้น) เปลี่ยนตามยี่ห้อของฟิล์มที่เลือก: Fujifilm = เทาแกรไฟต์ + เงินแฮร์ไลน์, Kodak = ดำ + เหลือง, Leica = ดำ-โครม, Polaroid = ตัวเครื่องสีขาว, Cinestill = ดำด้าน + ส้มทังสเตน, โทนอ้างอิง/โทนที่นำเข้า = แผงควบคุมสีเข้มแบบสตูดิโอ ค่าสีทั้งหมดอยู่ใน `src/film/skins.ts` แก้หรือเพิ่มแบบใหม่ได้ที่ไฟล์เดียว เป็นการจัดชุดสีเท่านั้น ไม่ได้ใช้โลโก้ของแบรนด์
+
+## Action plate, manual controls and one skin everywhere
+
+- **Action plate**: film ring (FILM), white-balance ring (WB), AF ring, SS / EV / ISO readouts, a ruler above the shutter, M/S/I/A mode switch, gallery thumbnail and a T/W zoom rocker. Tap a readout to put its scale on the ruler.
+- **What the web allows**: Chrome on Android (and the APK WebView on many phones) exposes shutter, ISO, white balance and focus; iPhone and desktop browsers do not. Locked controls show AUTO and a hint, WB falls back to a digital colour shift, and S/I priority modes are driven by a software light meter.
+- **Flash**: rear camera uses the real flash through `ImageCapture.takePhoto({fillLightMode})` when the phone offers it, otherwise the torch (warmed up when the shutter is pressed, switched off right after the frame). If neither works the app says so instead of silently shooting without flash. The front camera uses a white screen flash.
+- **One skin**: the film you load picks the camera body (colours only, no logos). The contact sheet, viewer, darkroom, MENU sheet, dialogs and toasts all follow it. The viewer shows a data back (film, mode, SS, ISO, EV, WB, flash, lens) for every frame.

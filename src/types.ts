@@ -58,8 +58,22 @@ export interface Adjustments {
   vignette: number | null;
 }
 
+/** How the shot was made, shown in the viewer like the data back of a camera. */
+export interface ShotInfo {
+  mode: "A" | "M" | "S" | "I";
+  /** Shutter speed in seconds, when known. */
+  ss?: number;
+  iso?: number;
+  /** White balance in Kelvin; null = auto. */
+  wb?: number | null;
+  flash?: boolean;
+  lens?: string;
+}
+
 /** Everything needed to reproduce a processed photo from its raw frame. */
 export interface DevelopSettings {
+  /** Camera settings at the moment of the shot (display only). */
+  shot?: ShotInfo;
   preset: PresetId;
   /** Present when preset === "custom": snapshot of the look so old photos stay editable if the look is deleted. */
   look?: ReferenceLook;

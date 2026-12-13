@@ -339,3 +339,109 @@ input[type="range"].dial::-moz-range-thumb {
   background: rgba(0, 0, 0, 0.35);
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6);
 }
+
+/* Plate rings, readout selection and exposure-mode pill */
+.sk-ringbtn { transition: transform 0.12s, box-shadow 0.15s; }
+.sk-ringbtn:active { transform: scale(0.94); }
+.sk-ringbtn[data-on="true"] { box-shadow: 0 0 0 2px var(--sk-accent), 0 0 0 4px rgba(0, 0, 0, 0.25); }
+.sk-readout { background: none; border: 0; padding: 0; cursor: pointer; }
+.sk-readout[data-active="true"] .v { border-bottom-color: var(--sk-accent); }
+.sk-readout[data-active="true"] .k { color: var(--sk-accent); }
+.sk-readout[data-live="false"] .v { color: var(--sk-dim); }
+.sk-mode {
+  display: flex;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.28);
+  box-shadow: inset 0 0 0 1px var(--sk-line);
+  padding: 3px;
+  gap: 2px;
+}
+.sk-mode button {
+  width: 28px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--sk-dim);
+  transition: background-color 0.15s, color 0.15s;
+}
+.sk-mode button[data-active="true"] { background: var(--sk-accent); color: #111; }
+.sk-mode button[data-locked="true"] { opacity: 0.35; }
+.sk-shutter { height: 86px; width: 86px; }
+.sk-knob { height: 70px; width: 70px; }
+
+/*
+ * Scopes that re-point the warm theme tokens at the active camera body, so every
+ * screen (contact sheet, viewer, editor, sheets, dialogs) wears the same skin.
+ * .sk-dark = picture screens; .sk-panel = sheets and dialogs that rise over them.
+ */
+.sk-dark {
+  --color-paper: var(--sk-ink);
+  --color-cream: var(--sk-ink);
+  --color-beige: color-mix(in oklab, var(--sk-body) 62%, var(--sk-ink));
+  --color-sand: var(--sk-dim);
+  --color-umber: var(--sk-dim);
+  --color-brown: color-mix(in oklab, var(--sk-body) 70%, var(--sk-ink));
+  --color-espresso: var(--sk-body);
+  --color-night: color-mix(in oklab, var(--sk-body) 80%, #000);
+  --color-amber: var(--sk-accent);
+  --color-amber-soft: color-mix(in oklab, var(--sk-accent) 60%, #fff);
+}
+.sk-panel {
+  --color-paper: color-mix(in oklab, var(--sk-body) 86%, var(--sk-ink));
+  --color-cream: var(--sk-body);
+  --color-beige: color-mix(in oklab, var(--sk-body) 76%, var(--sk-ink));
+  --color-sand: color-mix(in oklab, var(--sk-body) 58%, var(--sk-ink));
+  --color-umber: var(--sk-dim);
+  --color-brown: color-mix(in oklab, var(--sk-body) 22%, var(--sk-ink));
+  --color-espresso: var(--sk-ink);
+  --color-night: color-mix(in oklab, var(--sk-body) 70%, #000);
+  --color-amber: var(--sk-accent);
+  --color-amber-soft: color-mix(in oklab, var(--sk-accent) 60%, #fff);
+  background: var(--sk-plate);
+  color: var(--sk-ink);
+  border-top: 1px solid var(--sk-line);
+}
+.sk-toast {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--sk-line);
+  background: color-mix(in oklab, var(--sk-body) 94%, #000);
+  color: var(--sk-ink);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+.sk-toast::before {
+  content: "";
+  height: 7px;
+  width: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--sk-accent);
+}
+/* Data-back cell in the viewer */
+.sk-cell {
+  min-width: 0;
+  border-radius: 8px;
+  background: var(--sk-btn);
+  padding: 6px 8px 5px;
+}
+.sk-cell .k {
+  display: block;
+  font-size: 8.5px;
+  letter-spacing: 0.18em;
+  color: var(--sk-dim);
+}
+.sk-cell .v {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--sk-ink);
+}
+.sk-cell[data-on="true"] .v { color: var(--sk-accent); }

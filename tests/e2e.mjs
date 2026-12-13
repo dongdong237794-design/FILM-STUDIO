@@ -86,11 +86,11 @@ ok((await page.textContent('[data-testid="ev-value"]')) === "±0", "exposure dia
 ok((await page.locator('[data-testid="zoom-tele"]').count()) === 1 && (await page.locator('[data-testid="zoom-wide"]').count()) === 1, "zoom rocker (T / W) rendered");
 await page.click('[data-testid="zoom-tele"]');
 await sleep(200);
-const zoomText = await page.locator('[data-testid="data-strip"]').textContent();
+const zoomText = await page.locator('[data-testid="zoom-readout"]').textContent();
 ok(/2\.0×/.test(zoomText), "zoom 2× applied (T)", `(${zoomText.trim().slice(0, 60)})`);
 await page.click('[data-testid="zoom-wide"]');
 await sleep(200);
-ok(/1\.0×/.test(await page.locator('[data-testid="data-strip"]').textContent()), "zoom back to 1× (W)");
+ok(/1\.0×/.test(await page.locator('[data-testid="zoom-readout"]').textContent()), "zoom back to 1× (W)");
 
 await page.click('[data-testid="flip-button"]');
 await sleep(800);
@@ -423,14 +423,27 @@ const newest = async (n = 0) =>
     return { preset: p.settings.preset, look: p.settings.look ? { name: p.settings.look.name, strength: p.settings.look.strength } : null, w: p.width, sky: reg(10, 8, 40, 28), skin: reg(52, 50, 68, 62), grass: reg(4, 78, 30, 88), spread: ls[Math.floor(ls.length * 0.9)] - ls[Math.floor(ls.length * 0.1)] };
   }, n);
 const dist = (a, b) => Math.sqrt([...a.sky, ...a.skin, ...a.grass].reduce((s, v, k) => s + (v - [...b.sky, ...b.skin, ...b.grass][k]) ** 2, 0));
+const photoCount = () =>
+  page.evaluate(async () => {
+    const open = indexedDB.open("film-studio"); const db = await new Promise((r) => (open.onsuccess = () => r(open.result)));
+    return await new Promise((r) => { const q = db.transaction("photos").objectStore("photos").count(); q.onsuccess = () => r(q.result); });
+  });
 const shootAndWait = async () => {
+  const n0 = await photoCount();
   await page.click('[data-testid="shutter"]');
+  for (let i = 0; i < 80 && (await photoCount()) <= n0; i++) await sleep(250); // wait until the frame is actually saved
   await page.waitForFunction(() => document.querySelector('[data-testid="camera-status"]')?.textContent === "READY", null, { timeout: 15000 });
-  await sleep(700);
+  await sleep(500);
 };
 await page.reload();
 await page.waitForFunction(() => document.querySelector('[data-testid="camera-status"]')?.textContent === "READY", null, { timeout: 15000 });
 // reload landed on the camera with an unused roll position; restore defaults used by this section
+// section [8] left border/date/light leak/vintage switched on and prefs persist: the colour checks below need a bare frame
+await page.click('[data-testid="fx-button"]');
+await page.evaluate(() => { for (const k of ["border", "date", "lightLeak", "vintage"]) { const el = document.querySelector(`[data-testid="fx-${k}"]`); if (el && el.getAttribute("aria-checked") === "true") el.click(); } });
+await sleep(200);
+await page.keyboard.press("Escape");
+await sleep(300);
 await page.click('[data-preset="portra-400"]');
 await shootAndWait();
 const portra = await newest();
@@ -839,6 +852,42 @@ console.log("\n[19] Camera body follows the film's maker");
     const wm = await page.textContent('[data-testid="brand"]');
     ok(got === skin && wm === word, `${id} → ${skin} body, "${word}" engraved`, `${got} / ${wm}`);
   }
+}
+
+console.log("\n[20] One skin across every screen");
+{
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('[data-testid="camera-status"]')?.textContent === "READY", null, { timeout: 15000 });
+  await page.locator('[data-testid="preset-strip"] [data-preset="gold-200"]').click();
+  await sleep(300);
+  await shootAndWait();
+  await page.click('[data-testid="fx-button"]');
+  await sleep(400);
+  ok((await page.locator('[data-testid="body-caps"]').count()) === 1, "MENU lists what this phone's camera body can do");
+  ok(/Kodak|KODAK/.test(await page.locator(".sk-panel").first().textContent()), "MENU title carries the body's maker");
+  const ink = await page.evaluate(() => getComputedStyle(document.querySelector(".sk-panel")).color);
+  ok(ink === "rgb(244, 239, 225)", "MENU panel uses the Kodak body ink", ink);
+  await page.keyboard.press("Escape");
+  await sleep(300);
+  await page.click('[data-testid="gallery-button"]');
+  await sleep(400);
+  ok((await page.getAttribute('[data-testid="gallery"]', "data-skin")) === "kodak", "contact sheet wears the Kodak body");
+  await page.locator('[data-testid="gallery-thumb"]').first().click();
+  await page.waitForSelector('[data-testid="viewer-image"]');
+  ok((await page.getAttribute('[data-testid="viewer"]', "data-skin")) === "kodak", "viewer wears the photo's body");
+  ok((await page.locator('[data-testid="db-mode"] .v').textContent()) === "A", "data back shows the exposure mode");
+  ok((await page.locator('[data-testid="db-flash"] .v').textContent()) === "OFF", "data back shows flash state");
+  ok(/Gold/.test(await page.locator('[data-testid="db-film"] .v').textContent()), "data back shows the film");
+  await page.click('[data-testid="viewer-edit"]');
+  await page.waitForSelector('[data-testid="editor-canvas"]');
+  ok((await page.getAttribute('[data-testid="editor"]', "data-skin")) === "kodak", "darkroom starts in the photo's body");
+  await page.click('[data-testid="tab-film"]');
+  await page.locator('[data-testid="editor"] [data-preset="polaroid"]').click();
+  await sleep(300);
+  ok((await page.getAttribute('[data-testid="editor"]', "data-skin")) === "polaroid", "picking another film in the darkroom swaps the body");
+  await page.click('[data-testid="editor"] button[aria-label="ปิดโดยไม่บันทึก"]');
+  await page.click('[data-testid="viewer-close"]').catch(() => {});
+  await page.click('[data-testid="gallery-back"]').catch(() => {});
 }
 
 console.log("\n[12] Runtime errors");

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Check, Eye, RotateCcw, X } from "lucide-react";
 import type { Adjustments, DevelopSettings, EffectToggles, PhotoRecord } from "../types";
 import { presetInfo, resolveSelection, selectionOf } from "../film/selection";
@@ -10,6 +10,7 @@ import { composePrint } from "../film/compose";
 import { developPhoto, hasWebGL, loadImage, sizeOf, type Drawable } from "../film/process";
 import { PresetStrip } from "./PresetStrip";
 import { Toggle } from "./ui";
+import { screenVars, skinFor } from "../film/skins";
 
 type Tab = "film" | "adjust" | "effects";
 
@@ -55,6 +56,7 @@ export function Editor({ photo, onClose, onSave, notify }: Props) {
   const raf = useRef(0);
   const { looks } = useLooks();
   const preset = presetInfo(s);
+  const skin = skinFor(preset.maker);
   const dirty = useMemo(() => JSON.stringify(s) !== JSON.stringify(photo.settings), [s, photo.settings]);
 
   useEffect(() => {
@@ -157,21 +159,23 @@ export function Editor({ photo, onClose, onSave, notify }: Props) {
   );
 
   return (
-    <div className="fixed inset-0 z-30 flex flex-col bg-night text-cream" role="dialog" aria-label="แก้ไขภาพ" data-testid="editor">
-      <header className="flex items-center gap-2 px-[max(8px,env(safe-area-inset-left))] pb-2 pt-[calc(8px+env(safe-area-inset-top))]">
-        <button type="button" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-paper/10" aria-label="ปิดโดยไม่บันทึก">
+    <div className="sk-dark fixed inset-0 z-30 flex flex-col bg-night text-cream" style={screenVars(skin) as CSSProperties} data-skin={skin.id} role="dialog" aria-label="แก้ไขภาพ" data-testid="editor">
+      <header className="sk-top flex items-center gap-2 px-[max(8px,env(safe-area-inset-left))] pb-2 pt-[calc(8px+env(safe-area-inset-top))]">
+        <button type="button" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-black/10" aria-label="ปิดโดยไม่บันทึก">
           <X size={22} />
         </button>
         <div className="min-w-0 flex-1 text-center">
-          <div className="text-[13px] font-bold tracking-[0.2em] [font-stretch:120%]">DARKROOM</div>
-          <div className="font-mono text-[10px] text-sand">
+          <div className="sk-wordmark truncate" style={{ letterSpacing: `${Math.min(skin.tracking, 0.3)}em` }}>
+            DARKROOM
+          </div>
+          <div className="engraved mt-1 truncate text-[8.5px] opacity-70">
             ▸{photo.frameNo}A · {preset.maker} {preset.name}
           </div>
         </div>
         <button
           type="button"
           onClick={() => setS(photo.original)}
-          className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-paper/10"
+          className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-black/10"
           aria-label="กลับเป็นค่าตอนถ่าย"
           title="กลับเป็นค่าตอนถ่าย"
         >
