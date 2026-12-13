@@ -30,6 +30,9 @@ jobs:
           JAVA_DIR=android/app/src/main/java/app/filmstudio/camera
           mkdir -p "$JAVA_DIR"
           cp native/PhotoSaverPlugin.java native/MainActivity.java "$JAVA_DIR/"
+          # camera app icon (legacy + adaptive layers) and the adaptive icon's background colour
+          cp -r native/icons/res/. android/app/src/main/res/
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#2B1D14</color>\n</resources>\n' > android/app/src/main/res/values/ic_launcher_background.xml
           npx cap sync android
       - name: Use the same signing key on every build
         run: |

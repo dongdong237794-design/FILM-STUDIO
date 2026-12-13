@@ -107,3 +107,7 @@ FAKE_VIDEO=$PWD/tests/fixtures/scene.y4m node tests/e2e.mjs http://localhost:417
 ## Saving pictures on Android
 
 A WebView cannot download blobs or share files, so the APK carries a small native plugin (`native/PhotoSaverPlugin.java`, copied in by the workflow). The viewer's save button writes the processed JPEG to the phone gallery under Pictures/Film Studio through MediaStore (Android 10 and newer, no storage permission needed).
+
+## App icon
+
+The launcher icon (a film camera, original artwork) lives in `native/icons/` as SVG sources plus rendered Android densities in `native/icons/res/`. The APK workflow copies them over the default Capacitor icon and sets the adaptive-icon background to #2B1D14. `public/icon.svg` is the browser favicon.

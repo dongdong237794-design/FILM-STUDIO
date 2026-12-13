@@ -78,4 +78,5 @@ html = html
   .replace('<script type="module" src="/src/main.tsx"></script>', '<script type="module" src="./assets/app.js"></script>')
   .replace("</head>", '    <link rel="stylesheet" href="./assets/app.css" />\n  </head>');
 fs.writeFileSync(path.join(out, "index.html"), html);
+if (fs.existsSync(path.join(root, "public/icon.svg"))) fs.copyFileSync(path.join(root, "public/icon.svg"), path.join(out, "icon.svg"));
 console.log("built dist/", fs.statSync(path.join(out, "assets/app.js")).size, "bytes js,", fs.statSync(path.join(out, "assets/app.css")).size, "bytes css");

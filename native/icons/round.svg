@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3d2a1c"/><stop offset="1" stop-color="#17100a"/></linearGradient></defs><circle cx="512" cy="512" r="512" fill="url(#bg)"/><g transform="translate(512 512) scale(0.98) translate(-512 -512)">
+<defs>
+  <linearGradient id="chrome" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#f4efe4"/><stop offset=".45" stop-color="#cfc6b3"/><stop offset="1" stop-color="#e6dfcf"/>
+  </linearGradient>
+  <linearGradient id="leather" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#5a4130"/><stop offset="1" stop-color="#34241a"/>
+  </linearGradient>
+  <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#fbf8f1"/><stop offset=".5" stop-color="#9d9484"/><stop offset="1" stop-color="#e9e2d2"/>
+  </linearGradient>
+  <radialGradient id="glass" cx=".38" cy=".32" r=".8">
+    <stop offset="0" stop-color="#5b7f9a"/><stop offset=".45" stop-color="#1d2f40"/><stop offset="1" stop-color="#070b10"/>
+  </radialGradient>
+  <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#f6c48a"/><stop offset="1" stop-color="#e58a2e"/>
+  </linearGradient>
+  <clipPath id="body"><rect x="210" y="330" width="604" height="420" rx="64"/></clipPath>
+</defs>
+<!-- shutter button + advance knob on the top plate -->
+<rect x="652" y="262" width="82" height="86" rx="16" fill="url(#amber)"/>
+<rect x="652" y="262" width="82" height="22" rx="11" fill="#fff" opacity=".35"/>
+<rect x="268" y="278" width="120" height="70" rx="14" fill="url(#ring)"/>
+<g stroke="#6b6354" stroke-width="3" opacity=".55"><path d="M290 286v54M310 286v54M330 286v54M350 286v54M370 286v54"/></g>
+<!-- prism hump -->
+<path d="M430 350 L458 300 H566 L594 350 Z" fill="url(#chrome)"/>
+<!-- body -->
+<g clip-path="url(#body)">
+  <rect x="210" y="330" width="604" height="420" fill="url(#leather)"/>
+  <rect x="210" y="330" width="604" height="132" fill="url(#chrome)"/>
+  <rect x="210" y="458" width="604" height="6" fill="#00000055"/>
+  <g fill="#ffffff" opacity=".07"><circle cx="250" cy="520" r="3"/><circle cx="282" cy="552" r="3"/><circle cx="250" cy="584" r="3"/><circle cx="282" cy="616" r="3"/><circle cx="250" cy="648" r="3"/><circle cx="282" cy="680" r="3"/>
+  <circle cx="774" cy="520" r="3"/><circle cx="742" cy="552" r="3"/><circle cx="774" cy="584" r="3"/><circle cx="742" cy="616" r="3"/><circle cx="774" cy="648" r="3"/><circle cx="742" cy="680" r="3"/></g>
+</g>
+<rect id="body-rim" x="211.5" y="331.5" width="601" height="417" rx="63" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="3"/>
+<!-- viewfinder windows + small amber lamp -->
+<rect x="258" y="368" width="92" height="56" rx="14" fill="#1a1612"/>
+<rect x="266" y="374" width="34" height="14" rx="7" fill="#fff" opacity=".28"/>
+<rect x="674" y="368" width="92" height="56" rx="14" fill="#1a1612"/>
+<circle cx="404" cy="396" r="14" fill="url(#amber)"/>
+<!-- lens -->
+<circle cx="512" cy="580" r="196" fill="#0d0907"/>
+<circle cx="512" cy="580" r="188" fill="url(#ring)"/>
+<circle cx="512" cy="580" r="160" fill="#14100c"/>
+<g stroke="#ffffff" opacity=".16" stroke-width="3"><circle cx="512" cy="580" r="150" fill="none" stroke-dasharray="3 9"/></g>
+<circle cx="512" cy="580" r="128" fill="url(#ring)"/>
+<circle cx="512" cy="580" r="116" fill="#0b0f14"/>
+<circle cx="512" cy="580" r="108" fill="url(#glass)"/>
+<circle cx="512" cy="580" r="58" fill="none" stroke="#9fc0d8" stroke-opacity=".25" stroke-width="3"/>
+<circle cx="512" cy="580" r="26" fill="#05080b"/>
+<ellipse cx="470" cy="536" rx="38" ry="22" transform="rotate(-35 470 536)" fill="#fff" opacity=".55"/>
+<circle cx="560" cy="632" r="9" fill="#e58a2e" opacity=".8"/>
+<circle cx="512" cy="580" r="196" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="3"/>
+</g></svg>
