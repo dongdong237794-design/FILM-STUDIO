@@ -45,11 +45,45 @@ async function hostDownloads(): Promise<DownloadsApi | null> {
   }
 }
 
-export async function downloadBlob(blob: Blob, name: string): Promise<void> {
+interface PhotoSaverApi {
+  save(o: { name: string; mime: string; data: string }): Promise<unknown>;
+}
+type CapacitorGlobal = { isNativePlatform?: () => boolean; registerPlugin?: (n: string) => unknown };
+
+/** In the Android app the picture goes straight into the phone's gallery (Pictures/Film Studio). */
+function nativeSaver(): PhotoSaverApi | null {
+  try {
+    const cap = (window as unknown as { Capacitor?: CapacitorGlobal }).Capacitor;
+    if (!cap?.isNativePlatform?.() || !cap.registerPlugin) return null;
+    return cap.registerPlugin("PhotoSaver") as PhotoSaverApi;
+  } catch {
+    return null;
+  }
+}
+
+export const isNativeApp = () => nativeSaver() !== null;
+
+const toBase64 = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
+    r.onerror = () => reject(r.error ?? new Error("read failed"));
+    r.readAsDataURL(blob);
+  });
+
+/** Where the file ended up, so the caller can say it in plain words. */
+export type SaveResult = "gallery" | "download";
+
+export async function downloadBlob(blob: Blob, name: string): Promise<SaveResult> {
+  const native = nativeSaver();
+  if (native) {
+    await native.save({ name, mime: blob.type || "image/jpeg", data: await toBase64(blob) });
+    return "gallery";
+  }
   const host = await hostDownloads();
   if (host) {
     await host.save({ filename: name, data: blob });
-    return;
+    return "download";
   }
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -60,6 +94,7 @@ export async function downloadBlob(blob: Blob, name: string): Promise<void> {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return "download";
 }
 
 export async function shareBlob(blob: Blob, name: string): Promise<"shared" | "cancelled" | "unsupported"> {

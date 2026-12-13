@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { ChevronLeft, ChevronRight, Download, Pencil, Share2, Trash2, X } from "lucide-react";
 import type { PhotoRecord } from "../types";
 import { presetInfo } from "../film/selection";
-import { canShareFiles, downloadBlob, fileName, formatBytes, formatEV, shareBlob, thaiDate, useObjectURL } from "../lib/util";
+import { canShareFiles, downloadBlob, isNativeApp, fileName, formatBytes, formatEV, shareBlob, thaiDate, useObjectURL } from "../lib/util";
 import { Confirm } from "./ui";
 import { screenVars, skinFor } from "../film/skins";
 import { ssLabel } from "../camera/manual";
@@ -40,6 +40,7 @@ export function Viewer({ photos, index, onIndex, onClose, onEdit, onDelete, noti
   const [confirm, setConfirm] = useState(false);
   const photo = photos[index];
   const canShare = useRef(canShareFiles()).current;
+  const nativeApp = useRef(isNativeApp()).current;
 
   // Keep scroll position in sync with index.
   useEffect(() => {
@@ -94,10 +95,11 @@ export function Viewer({ photos, index, onIndex, onClose, onEdit, onDelete, noti
 
   const download = async () => {
     try {
-      await downloadBlob(photo.processed, fileName(photo));
-      notify("กำลังดาวน์โหลดภาพที่ผ่านการล้างฟิล์มแล้ว");
-    } catch {
-      notify("ไม่ได้บันทึกไฟล์ (ถูกยกเลิก)");
+      const where = await downloadBlob(photo.processed, fileName(photo));
+      notify(where === "gallery" ? "บันทึกลงแกลเลอรีแล้ว · อัลบั้ม Film Studio" : "กำลังดาวน์โหลดภาพที่ล้างฟิล์มแล้ว");
+    } catch (e) {
+      const m = (e as Error)?.message ?? "";
+      notify(m === "android-too-old" ? "Android รุ่นนี้เก่าเกินไปสำหรับบันทึกอัตโนมัติ" : "บันทึกไม่สำเร็จ ลองอีกครั้ง");
     }
   };
   const share = async () => {
@@ -166,7 +168,7 @@ export function Viewer({ photos, index, onIndex, onClose, onEdit, onDelete, noti
         </button>
         <button type="button" className={btn} onClick={download} data-testid="viewer-download">
           <Download size={20} strokeWidth={1.75} />
-          <span className="thai text-[11px]">บันทึกไฟล์</span>
+          <span className="thai text-[11px]" data-testid="save-label">{nativeApp ? "บันทึกลงแกลเลอรี" : "บันทึกไฟล์"}</span>
         </button>
         {canShare && (
           <button type="button" className={btn} onClick={share}>

@@ -103,3 +103,7 @@ FAKE_VIDEO=$PWD/tests/fixtures/scene.y4m node tests/e2e.mjs http://localhost:417
 - **What the web allows**: Chrome on Android (and the APK WebView on many phones) exposes shutter, ISO, white balance and focus; iPhone and desktop browsers do not. Locked controls show AUTO and a hint, WB falls back to a digital colour shift, and S/I priority modes are driven by a software light meter.
 - **Flash**: rear camera uses the real flash through `ImageCapture.takePhoto({fillLightMode})` when the phone offers it, otherwise the torch (warmed up when the shutter is pressed, switched off right after the frame). If neither works the app says so instead of silently shooting without flash. The front camera uses a white screen flash.
 - **One skin**: the film you load picks the camera body (colours only, no logos). The contact sheet, viewer, darkroom, MENU sheet, dialogs and toasts all follow it. The viewer shows a data back (film, mode, SS, ISO, EV, WB, flash, lens) for every frame.
+
+## Saving pictures on Android
+
+A WebView cannot download blobs or share files, so the APK carries a small native plugin (`native/PhotoSaverPlugin.java`, copied in by the workflow). The viewer's save button writes the processed JPEG to the phone gallery under Pictures/Film Studio through MediaStore (Android 10 and newer, no storage permission needed).

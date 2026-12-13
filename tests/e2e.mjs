@@ -890,6 +890,31 @@ console.log("\n[20] One skin across every screen");
   await page.click('[data-testid="gallery-back"]').catch(() => {});
 }
 
+console.log("\n[21] Android app: save to the phone's gallery");
+{
+  const pg = await ctx.newPage();
+  await pg.addInitScript(() => {
+    window.__saved = [];
+    window.Capacitor = {
+      isNativePlatform: () => true,
+      registerPlugin: (n) => ({ save: async (o) => { if (n !== "PhotoSaver") throw new Error("wrong plugin"); window.__saved.push({ name: o.name, mime: o.mime, len: o.data.length, head: o.data.slice(0, 4) }); } }),
+    };
+  });
+  pg.on("pageerror", (e) => errors.push("pageerror(native): " + e.message));
+  await pg.goto(BASE);
+  await pg.waitForFunction(() => document.querySelector('[data-testid="camera-status"]')?.textContent === "READY", null, { timeout: 20000 });
+  await pg.click('[data-testid="gallery-button"]');
+  await pg.locator('[data-testid="gallery-thumb"]').first().click();
+  await pg.waitForSelector('[data-testid="viewer-image"]');
+  ok(/แกลเลอรี/.test(await pg.locator('[data-testid="save-label"]').textContent()), "button says it saves to the gallery inside the app");
+  await pg.click('[data-testid="viewer-download"]');
+  await pg.waitForFunction(() => window.__saved.length === 1, null, { timeout: 8000 });
+  const saved = await pg.evaluate(() => window.__saved[0]);
+  ok(/\.jpg$/.test(saved.name) && saved.mime === "image/jpeg" && saved.head === "/9j/" && saved.len > 1000, "native plugin receives a JPEG with a proper name", JSON.stringify(saved));
+  ok(/บันทึกลงแกลเลอรี/.test(await pg.locator('[data-testid="toast"]').textContent()), "toast confirms the gallery save");
+  await pg.close();
+}
+
 console.log("\n[12] Runtime errors");
 ok(errors.length === 0, "no uncaught errors in console", errors.length ? "\n" + errors.join("\n") : "");
 
