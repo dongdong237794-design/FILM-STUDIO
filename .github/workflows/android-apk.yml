@@ -39,8 +39,21 @@ jobs:
       - name: Use the same signing key on every build
         run: |
           # A new random debug key per CI run makes Android refuse to install a build over the previous one.
-          mkdir -p ~/.android
-          cp native/debug.keystore ~/.android/debug.keystore
+          # Point Gradle at the committed key explicitly instead of relying on ~/.android.
+          mkdir -p ~/.android && cp native/debug.keystore ~/.android/debug.keystore
+          cat >> android/app/build.gradle <<'GRADLE'
+
+android {
+    signingConfigs {
+        debug {
+            storeFile file("../../native/debug.keystore")
+            storePassword "android"
+            keyAlias "androiddebugkey"
+            keyPassword "android"
+        }
+    }
+}
+GRADLE
       - name: Build APK
         working-directory: android
         run: ./gradlew assembleDebug
@@ -48,6 +61,8 @@ jobs:
         with:
           name: film-studio-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Show which key signed the APK
+        run: keytool -printcert -jarfile android/app/build/outputs/apk/debug/app-debug.apk | head -4
       - name: Publish to the "latest" release (direct download link)
         env:
           GH_TOKEN: ${{ github.token }}
