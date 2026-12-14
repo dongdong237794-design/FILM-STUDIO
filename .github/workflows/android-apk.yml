@@ -43,17 +43,17 @@ jobs:
           mkdir -p ~/.android && cp native/debug.keystore ~/.android/debug.keystore
           cat >> android/app/build.gradle <<'GRADLE'
 
-android {
-    signingConfigs {
-        debug {
-            storeFile file("../../native/debug.keystore")
-            storePassword "android"
-            keyAlias "androiddebugkey"
-            keyPassword "android"
-        }
-    }
-}
-GRADLE
+          android {
+              signingConfigs {
+                  debug {
+                      storeFile file("../../native/debug.keystore")
+                      storePassword "android"
+                      keyAlias "androiddebugkey"
+                      keyPassword "android"
+                  }
+              }
+          }
+          GRADLE
       - name: Build APK
         working-directory: android
         run: ./gradlew assembleDebug
