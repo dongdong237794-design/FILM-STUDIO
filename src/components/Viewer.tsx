@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { ChevronLeft, ChevronRight, Download, Pencil, Share2, Trash2, X } from "lucide-react";
 import type { PhotoRecord } from "../types";
 import { presetInfo } from "../film/selection";
-import { canShareFiles, downloadBlob, isNativeApp, fileName, formatBytes, formatEV, shareBlob, thaiDate, useObjectURL } from "../lib/util";
+import { canShareFiles, downloadBlob, errText, isNativeApp, fileName, formatBytes, formatEV, shareBlob, thaiDate, useObjectURL } from "../lib/util";
 import { Confirm } from "./ui";
 import { screenVars, skinFor } from "../film/skins";
 import { ssLabel } from "../camera/manual";
@@ -98,13 +98,17 @@ export function Viewer({ photos, index, onIndex, onClose, onEdit, onDelete, noti
       const r = await downloadBlob(photo.processed, fileName(photo));
       notify(r.where === "gallery" ? `บันทึกแล้ว · ${r.path ?? "Pictures/Film Studio"} (เปิดแอปแกลเลอรี > อัลบั้ม Film Studio)` : "กำลังดาวน์โหลดภาพที่ล้างฟิล์มแล้ว");
     } catch (e) {
-      const m = (e as { message?: string })?.message ?? String(e);
-      notify(m === "android-too-old" ? "Android รุ่นนี้เก่าเกินไปสำหรับบันทึกอัตโนมัติ" : `บันทึกไม่สำเร็จ: ${m}`);
+      const m = errText(e);
+      notify(m === "android-too-old" ? "Android รุ่นนี้เก่าเกินไปสำหรับบันทึกอัตโนมัติ ใช้ปุ่มส่งต่อแทน" : m === "storage-denied" ? "ไม่ได้รับอนุญาตให้บันทึกรูป ลองใหม่แล้วกดอนุญาต หรือใช้ปุ่มส่งต่อ" : `บันทึกไม่สำเร็จ: ${m} · ลองปุ่มส่งต่อ`);
     }
   };
   const share = async () => {
-    const r = await shareBlob(photo.processed, fileName(photo));
-    if (r === "unsupported") download();
+    try {
+      const r = await shareBlob(photo.processed, fileName(photo));
+      if (r === "unsupported") void download();
+    } catch (e) {
+      notify(`ส่งต่อไม่สำเร็จ: ${errText(e)}`);
+    }
   };
 
   const btn = "flex flex-col items-center gap-1 rounded-lg px-3 py-1.5 text-cream hover:bg-paper/10";
@@ -171,9 +175,9 @@ export function Viewer({ photos, index, onIndex, onClose, onEdit, onDelete, noti
           <span className="thai text-[11px]" data-testid="save-label">{nativeApp ? "บันทึกลงแกลเลอรี" : "บันทึกไฟล์"}</span>
         </button>
         {canShare && (
-          <button type="button" className={btn} onClick={share}>
+          <button type="button" className={btn} onClick={share} data-testid="viewer-share">
             <Share2 size={20} strokeWidth={1.75} />
-            <span className="thai text-[11px]">ส่งต่อ / ลงอัลบั้ม</span>
+            <span className="thai text-[11px]" data-testid="share-label">ส่งต่อ</span>
           </button>
         )}
         <button type="button" className={btn} onClick={() => setConfirm(true)} data-testid="viewer-delete">

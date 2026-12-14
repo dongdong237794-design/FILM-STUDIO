@@ -895,9 +895,19 @@ console.log("\n[21] Android app: save to the phone's gallery");
   const pg = await ctx.newPage();
   await pg.addInitScript(() => {
     window.__saved = [];
+    window.__shared = [];
+    const parts = {};
     window.Capacitor = {
       isNativePlatform: () => true,
-      registerPlugin: (n) => ({ save: async (o) => { if (n !== "PhotoSaver") throw new Error("wrong plugin"); window.__saved.push({ name: o.name, mime: o.mime, len: o.data.length, head: o.data.slice(0, 4) }); return { uri: "content://media/1", path: "Pictures/Film Studio/" + o.name }; } }),
+      registerPlugin: (n) => {
+        if (n !== "PhotoSaver") throw new Error("wrong plugin");
+        return {
+          ping: async () => ({ sdk: 34, model: "Pixel Test" }),
+          append: async (o) => { parts[o.id] = (o.first ? "" : parts[o.id] || "") + o.data; (window.__chunks = window.__chunks || []).push(o.data.length); },
+          commit: async (o) => { const d = parts[o.id]; window.__saved.push({ name: o.name, mime: o.mime, len: d.length, head: d.slice(0, 4) }); return { uri: "content://media/1", path: "Pictures/Film Studio/" + o.name }; },
+          share: async (o) => { window.__shared.push({ name: o.name, len: parts[o.id].length }); },
+        };
+      },
     };
   });
   pg.on("pageerror", (e) => errors.push("pageerror(native): " + e.message));
@@ -912,6 +922,15 @@ console.log("\n[21] Android app: save to the phone's gallery");
   const saved = await pg.evaluate(() => window.__saved[0]);
   ok(/\.jpg$/.test(saved.name) && saved.mime === "image/jpeg" && saved.head === "/9j/" && saved.len > 1000, "native plugin receives a JPEG with a proper name", JSON.stringify(saved));
   ok(/Pictures\/Film Studio\/.*\.jpg/.test(await pg.locator('[data-testid="toast"]').textContent()), "toast names the album and file");
+  ok((await pg.evaluate(() => window.__chunks.length)) >= 1, "picture is sent to the native side in pieces", String(await pg.evaluate(() => window.__chunks.length)));
+  await pg.click('[data-testid="viewer-share"]');
+  await pg.waitForFunction(() => window.__shared.length === 1, null, { timeout: 8000 });
+  ok((await pg.evaluate(() => window.__shared[0].len)) > 1000, "share sheet route sends the whole picture too");
+  await pg.click('[data-testid="viewer-close"]');
+  await pg.click('[data-testid="gallery-back"]');
+  await pg.click('[data-testid="fx-button"]');
+  await pg.waitForSelector('[data-testid="native-info"]', { timeout: 5000 });
+  ok(/SDK 34/.test(await pg.locator('[data-testid="native-info"]').textContent()), "MENU shows the native side is reachable");
   await pg.close();
 }
 

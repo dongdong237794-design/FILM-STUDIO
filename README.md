@@ -111,3 +111,7 @@ A WebView cannot download blobs or share files, so the APK carries a small nativ
 ## App icon
 
 The launcher icon (a film camera, original artwork) lives in `native/icons/` as SVG sources plus rendered Android densities in `native/icons/res/`. The APK workflow copies them over the default Capacitor icon and sets the adaptive-icon background to #2B1D14. `public/icon.svg` is the browser favicon.
+
+### Native bridge details
+
+`PhotoSaver` receives the picture in 512 KB base64 pieces (`append`), then either `commit`s it to MediaStore (Android 10+; Android 9 and older ask for the storage permission) or `share`s it through the Android share sheet. `ping` lets MENU show whether the native side is reachable.

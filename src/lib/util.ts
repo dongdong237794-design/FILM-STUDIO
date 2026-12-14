@@ -46,7 +46,10 @@ async function hostDownloads(): Promise<DownloadsApi | null> {
 }
 
 interface PhotoSaverApi {
-  save(o: { name: string; mime: string; data: string }): Promise<{ uri?: string; path?: string } | void>;
+  ping(): Promise<{ sdk?: number; model?: string }>;
+  append(o: { id: string; data: string; first: boolean }): Promise<void>;
+  commit(o: { id: string; name: string; mime: string }): Promise<{ uri?: string; path?: string } | void>;
+  share(o: { id: string; name: string; mime: string }): Promise<void>;
 }
 type CapacitorGlobal = { isNativePlatform?: () => boolean; registerPlugin?: (n: string) => unknown };
 
@@ -64,6 +67,24 @@ function nativeSaver(): PhotoSaverApi | null {
 
 export const isNativeApp = () => nativeSaver() !== null;
 
+/** Is the native half of the Android app reachable? Shown in MENU so a broken install is visible. */
+export async function nativePing(): Promise<string | null> {
+  const n = nativeSaver();
+  if (!n) return null;
+  try {
+    const r = await n.ping();
+    return `Android SDK ${r.sdk ?? "?"} · ${r.model ?? ""}`.trim();
+  } catch (e) {
+    return "ERROR " + errText(e);
+  }
+}
+
+export const errText = (e: unknown) => {
+  const m = (e as { message?: string } | null)?.message;
+  return String(m ?? e ?? "unknown").slice(0, 160);
+};
+
+const CHUNK = 512 * 1024;
 const toBase64 = (blob: Blob) =>
   new Promise<string>((resolve, reject) => {
     const r = new FileReader();
@@ -72,14 +93,25 @@ const toBase64 = (blob: Blob) =>
     r.readAsDataURL(blob);
   });
 
+/** Hand the picture to the native side in pieces so a big JPEG never crosses the bridge as one message. */
+async function sendToNative(n: PhotoSaverApi, blob: Blob): Promise<string> {
+  const id = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  for (let off = 0, first = true; off < blob.size; off += CHUNK, first = false) {
+    await n.append({ id, data: await toBase64(blob.slice(off, off + CHUNK)), first });
+  }
+  return id;
+}
+
 /** Where the file ended up, so the caller can say it in plain words. */
 export type SaveResult = { where: "gallery" | "download"; path?: string };
 
 export async function downloadBlob(blob: Blob, name: string): Promise<SaveResult> {
   const native = nativeSaver();
   if (native) {
-    const r = await native.save({ name, mime: blob.type || "image/jpeg", data: await toBase64(blob) });
-    return { where: "gallery", path: (r as { path?: string } | undefined)?.path };
+    const mime = blob.type || "image/jpeg";
+    const id = await sendToNative(native, blob);
+    const r = (await native.commit({ id, name, mime })) as { path?: string } | undefined;
+    return { where: "gallery", path: r?.path };
   }
   const host = await hostDownloads();
   if (host) {
@@ -99,6 +131,12 @@ export async function downloadBlob(blob: Blob, name: string): Promise<SaveResult
 }
 
 export async function shareBlob(blob: Blob, name: string): Promise<"shared" | "cancelled" | "unsupported"> {
+  const native = nativeSaver();
+  if (native) {
+    const id = await sendToNative(native, blob);
+    await native.share({ id, name, mime: blob.type || "image/jpeg" });
+    return "shared";
+  }
   try {
     const file = new File([blob], name, { type: blob.type || "image/jpeg" });
     if (!navigator.canShare?.({ files: [file] })) return "unsupported";
@@ -110,6 +148,7 @@ export async function shareBlob(blob: Blob, name: string): Promise<"shared" | "c
 }
 
 export const canShareFiles = () => {
+  if (isNativeApp()) return true;
   try {
     const f = new File([new Blob(["x"], { type: "image/jpeg" })], "x.jpg", { type: "image/jpeg" });
     return !!navigator.canShare?.({ files: [f] });

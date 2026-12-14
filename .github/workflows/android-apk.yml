@@ -25,7 +25,7 @@ jobs:
         run: |
           npx cap add android
           # camera + microphone-free: only the camera permission is needed
-          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    <application#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />\n    <application#' android/app/src/main/AndroidManifest.xml
           # native "save to phone gallery" plugin (WebView cannot download blobs or share files)
           JAVA_DIR=android/app/src/main/java/app/filmstudio/camera
           mkdir -p "$JAVA_DIR"

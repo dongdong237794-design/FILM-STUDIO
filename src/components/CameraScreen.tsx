@@ -17,7 +17,7 @@ import { useLooks } from "../lib/looks";
 import { canvasToBlob, developPhoto, grabFrame, grabStill } from "../film/process";
 import { formatDateStamp } from "../film/compose";
 import { NEUTRAL_ADJUST, type DevelopSettings, type EffectToggles, type PhotoRecord, type RollState } from "../types";
-import { formatEV, uid, useObjectURL } from "../lib/util";
+import { formatEV, nativePing, uid, useObjectURL } from "../lib/util";
 
 export interface CameraPrefs {
   /** Built-in preset id, or "look:<id>" for a look imported from a photo. */
@@ -97,6 +97,7 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
   const [hwExposure, setHwExposure] = useState(false);
   const [mf, setMf] = useState<number | null>(null);
   const [fxOpen, setFxOpen] = useState(false);
+  const [nativeInfo, setNativeInfo] = useState<string | null>(null);
   const [shotKey, setShotKey] = useState(0);
   const [winding, setWinding] = useState(false);
   const [nextSeed, setNextSeed] = useState(randSeed);
@@ -394,6 +395,15 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
   };
   const ringPct = Math.min(100, Math.round((roll.shot / Math.max(1, roll.size)) * 100));
   const flashLabel = { off: "OFF", auto: "AUTO", on: "ON", torch: "TORCH" }[flashShown];
+  useEffect(() => {
+    if (!fxOpen) return;
+    let live = true;
+    void nativePing().then((r) => live && setNativeInfo(r));
+    return () => {
+      live = false;
+    };
+  }, [fxOpen]);
+
   const front = cam.facing === "user";
   const bodyCaps: { k: string; v: string; on?: boolean }[] = [
     { k: "SS/ISO", v: manual.canManual ? "M·S·I" : "A+EV", on: manual.canManual },
@@ -845,6 +855,12 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
         <p className="mt-5 text-center font-mono text-[10px] text-umber" data-testid="build-id">
           FILM STUDIO · build {BUILD}
         </p>
+        {nativeInfo && (
+          <p className="mt-1 break-words text-center font-mono text-[10px] text-umber" data-testid="native-info">
+            {nativeInfo.startsWith("ERROR") ? "แอปส่วน Android ใช้งานไม่ได้: " : "แอป Android พร้อมบันทึกลงแกลเลอรี · "}
+            {nativeInfo.replace(/^ERROR /, "")}
+          </p>
+        )}
       </Sheet>
     </div>
   );
