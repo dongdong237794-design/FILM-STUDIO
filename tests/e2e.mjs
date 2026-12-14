@@ -890,24 +890,19 @@ console.log("\n[20] One skin across every screen");
   await page.click('[data-testid="gallery-back"]').catch(() => {});
 }
 
-console.log("\n[21] Android app: save to the phone's gallery");
+console.log("\n[21] Android app: save to the phone's gallery (window.FilmNative bridge)");
 {
   const pg = await ctx.newPage();
   await pg.addInitScript(() => {
     window.__saved = [];
     window.__shared = [];
+    window.__chunks = [];
     const parts = {};
-    window.Capacitor = {
-      isNativePlatform: () => true,
-      registerPlugin: (n) => {
-        if (n !== "PhotoSaver") throw new Error("wrong plugin");
-        return {
-          ping: async () => ({ sdk: 34, model: "Pixel Test" }),
-          append: async (o) => { parts[o.id] = (o.first ? "" : parts[o.id] || "") + o.data; (window.__chunks = window.__chunks || []).push(o.data.length); },
-          commit: async (o) => { const d = parts[o.id]; window.__saved.push({ name: o.name, mime: o.mime, len: d.length, head: d.slice(0, 4) }); return { uri: "content://media/1", path: "Pictures/Film Studio/" + o.name }; },
-          share: async (o) => { window.__shared.push({ name: o.name, len: parts[o.id].length }); },
-        };
-      },
+    window.FilmNative = {
+      ping: () => JSON.stringify({ sdk: 34, model: "Pixel Test" }),
+      append: (id, first, data) => { parts[id] = (first === "1" ? "" : parts[id] || "") + data; window.__chunks.push(data.length); return "ok"; },
+      commit: (id, name, mime) => { const d = parts[id]; window.__saved.push({ name, mime, len: d.length, head: d.slice(0, 4) }); return "OK:Pictures/Film Studio/" + name; },
+      share: (id, name) => { window.__shared.push({ name, len: parts[id].length }); return "ok"; },
     };
   });
   pg.on("pageerror", (e) => errors.push("pageerror(native): " + e.message));
@@ -917,12 +912,13 @@ console.log("\n[21] Android app: save to the phone's gallery");
   await pg.locator('[data-testid="gallery-thumb"]').first().click();
   await pg.waitForSelector('[data-testid="viewer-image"]');
   ok(/แกลเลอรี/.test(await pg.locator('[data-testid="save-label"]').textContent()), "button says it saves to the gallery inside the app");
+  ok((await pg.locator('[data-testid="viewer-share"]').count()) === 1, "share button is present inside the app");
   await pg.click('[data-testid="viewer-download"]');
   await pg.waitForFunction(() => window.__saved.length === 1, null, { timeout: 8000 });
   const saved = await pg.evaluate(() => window.__saved[0]);
-  ok(/\.jpg$/.test(saved.name) && saved.mime === "image/jpeg" && saved.head === "/9j/" && saved.len > 1000, "native plugin receives a JPEG with a proper name", JSON.stringify(saved));
+  ok(/\.jpg$/.test(saved.name) && saved.mime === "image/jpeg" && saved.head === "/9j/" && saved.len > 1000, "native side receives a JPEG with a proper name", JSON.stringify(saved));
   ok(/Pictures\/Film Studio\/.*\.jpg/.test(await pg.locator('[data-testid="toast"]').textContent()), "toast names the album and file");
-  ok((await pg.evaluate(() => window.__chunks.length)) >= 1, "picture is sent to the native side in pieces", String(await pg.evaluate(() => window.__chunks.length)));
+  ok((await pg.evaluate(() => window.__chunks.length)) >= 1, "picture is sent to the native side in pieces");
   await pg.click('[data-testid="viewer-share"]');
   await pg.waitForFunction(() => window.__shared.length === 1, null, { timeout: 8000 });
   ok((await pg.evaluate(() => window.__shared[0].len)) > 1000, "share sheet route sends the whole picture too");
@@ -931,6 +927,40 @@ console.log("\n[21] Android app: save to the phone's gallery");
   await pg.click('[data-testid="fx-button"]');
   await pg.waitForSelector('[data-testid="native-info"]', { timeout: 5000 });
   ok(/SDK 34/.test(await pg.locator('[data-testid="native-info"]').textContent()), "MENU shows the native side is reachable");
+  await pg.close();
+}
+
+console.log("\n[22] Android app: only Capacitor's bare bridge exists (no @capacitor/core, no registerPlugin)");
+{
+  const pg = await ctx.newPage();
+  await pg.addInitScript(() => {
+    window.__calls = [];
+    const parts = {};
+    // This is all the native bridge injects when the web app does not bundle @capacitor/core.
+    window.Capacitor = {
+      isNative: true,
+      platform: "android",
+      PluginHeaders: [],
+      nativePromise: async (plugin, method, o) => {
+        window.__calls.push(plugin + "." + method);
+        if (plugin !== "PhotoSaver") throw new Error("unknown plugin");
+        if (method === "ping") return { sdk: 33, model: "Bare" };
+        if (method === "append") { parts[o.id] = (o.first ? "" : parts[o.id] || "") + o.data; return; }
+        if (method === "commit") return { path: "Pictures/Film Studio/" + o.name };
+        if (method === "share") return;
+        throw new Error("method not implemented");
+      },
+    };
+  });
+  await pg.goto(BASE);
+  await pg.waitForFunction(() => document.querySelector('[data-testid="camera-status"]')?.textContent === "READY", null, { timeout: 20000 });
+  await pg.click('[data-testid="gallery-button"]');
+  await pg.locator('[data-testid="gallery-thumb"]').first().click();
+  await pg.waitForSelector('[data-testid="viewer-image"]');
+  ok(/แกลเลอรี/.test(await pg.locator('[data-testid="save-label"]').textContent()), "app is detected from the bare bridge");
+  await pg.click('[data-testid="viewer-download"]');
+  await pg.waitForFunction(() => window.__calls.includes("PhotoSaver.commit"), null, { timeout: 8000 });
+  ok(true, "save goes through nativePromise");
   await pg.close();
 }
 

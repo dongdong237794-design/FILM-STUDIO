@@ -39,6 +39,15 @@ import java.io.OutputStream;
 )
 public class PhotoSaverPlugin extends Plugin {
 
+    /** Also expose window.FilmNative as early as possible (plugins load before the first page). */
+    @Override
+    public void load() {
+        try {
+            getBridge().getWebView().addJavascriptInterface(new FilmNativeBridge(getActivity()), "FilmNative");
+        } catch (Exception ignored) {
+        }
+    }
+
     private File part(String id) {
         String safe = id == null ? "x" : id.replaceAll("[^A-Za-z0-9_-]", "");
         return new File(getContext().getCacheDir(), "save-" + safe + ".part");

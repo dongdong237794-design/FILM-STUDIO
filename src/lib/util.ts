@@ -51,21 +51,86 @@ interface PhotoSaverApi {
   commit(o: { id: string; name: string; mime: string }): Promise<{ uri?: string; path?: string } | void>;
   share(o: { id: string; name: string; mime: string }): Promise<void>;
 }
-type CapacitorGlobal = { isNativePlatform?: () => boolean; registerPlugin?: (n: string) => unknown };
 
-/** In the Android app the picture goes straight into the phone's gallery (Pictures/Film Studio). */
+/** window.FilmNative: a plain WebView JavaScript interface added by MainActivity (strings in, strings out). */
+interface FilmNativeJs {
+  ping(): string;
+  append(id: string, first: string, data: string): string;
+  commit(id: string, name: string, mime: string): string;
+  share(id: string, name: string, mime: string): string;
+}
+/** What Capacitor's native bridge puts on window.Capacitor even when @capacitor/core is not bundled. */
+type CapacitorGlobal = {
+  isNative?: boolean;
+  platform?: string;
+  isNativePlatform?: () => boolean;
+  getPlatform?: () => string;
+  registerPlugin?: (n: string) => unknown;
+  nativePromise?: (plugin: string, method: string, options?: unknown) => Promise<unknown>;
+};
+type NativeWindow = { FilmNative?: FilmNativeJs; Capacitor?: CapacitorGlobal };
+
+const nw = () => window as unknown as NativeWindow;
+
+function viaJsInterface(js: FilmNativeJs): PhotoSaverApi {
+  const check = (r: string) => {
+    if (r.startsWith("ERR:")) throw new Error(r.slice(4));
+    return r;
+  };
+  return {
+    ping: async () => JSON.parse(js.ping()),
+    append: async (o) => void check(js.append(o.id, o.first ? "1" : "0", o.data)),
+    commit: async (o) => {
+      const r = check(js.commit(o.id, o.name, o.mime));
+      return { path: r.replace(/^OK:/, "") };
+    },
+    share: async (o) => void check(js.share(o.id, o.name, o.mime)),
+  };
+}
+
+function viaCapacitor(cap: CapacitorGlobal): PhotoSaverApi | null {
+  if (typeof cap.nativePromise === "function") {
+    const np = cap.nativePromise.bind(cap);
+    const call = (m: string, o?: unknown) => np("PhotoSaver", m, o ?? {});
+    return {
+      ping: () => call("ping") as Promise<{ sdk?: number; model?: string }>,
+      append: (o) => call("append", o) as Promise<void>,
+      commit: (o) => call("commit", o) as Promise<{ path?: string }>,
+      share: (o) => call("share", o) as Promise<void>,
+    };
+  }
+  if (typeof cap.registerPlugin === "function") return cap.registerPlugin("PhotoSaver") as PhotoSaverApi;
+  return null;
+}
+
+/**
+ * In the Android app the picture goes straight into the phone's gallery (Pictures/Film Studio).
+ * Two routes, in order: the plain JavaScript interface, then Capacitor's bridge.
+ */
 let saverProxy: PhotoSaverApi | null = null;
 function nativeSaver(): PhotoSaverApi | null {
   try {
-    const cap = (window as unknown as { Capacitor?: CapacitorGlobal }).Capacitor;
-    if (!cap?.isNativePlatform?.() || !cap.registerPlugin) return null;
-    return (saverProxy ??= cap.registerPlugin("PhotoSaver") as PhotoSaverApi);
+    if (saverProxy) return saverProxy;
+    const w = nw();
+    if (w.FilmNative && typeof w.FilmNative.commit === "function") return (saverProxy = viaJsInterface(w.FilmNative));
+    if (w.Capacitor) return (saverProxy = viaCapacitor(w.Capacitor));
   } catch {
-    return null;
+    /* not in the app */
   }
+  return null;
 }
 
 export const isNativeApp = () => nativeSaver() !== null;
+
+/** What the page can see of the native side, for the MENU status line when something is wrong. */
+export function nativeDiag(): string {
+  const w = nw();
+  const cap = w.Capacitor;
+  const keys = cap ? Object.keys(cap).slice(0, 8).join(",") : "-";
+  return `FilmNative:${typeof w.FilmNative} Capacitor:${typeof cap} nativePromise:${typeof cap?.nativePromise} [${keys}]`;
+}
+
+export const inWebView = () => /; wv\)/.test(navigator.userAgent);
 
 /** Is the native half of the Android app reachable? Shown in MENU so a broken install is visible. */
 export async function nativePing(): Promise<string | null> {

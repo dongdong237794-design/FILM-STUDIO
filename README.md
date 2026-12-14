@@ -115,3 +115,7 @@ The launcher icon (a film camera, original artwork) lives in `native/icons/` as 
 ### Native bridge details
 
 `PhotoSaver` receives the picture in 512 KB base64 pieces (`append`), then either `commit`s it to MediaStore (Android 10+; Android 9 and older ask for the storage permission) or `share`s it through the Android share sheet. `ping` lets MENU show whether the native side is reachable.
+
+### How the web layer finds the native side
+
+The Android app exposes `window.FilmNative` (a plain WebView JavaScript interface, `native/FilmNativeBridge.java`). If it is missing, the web layer falls back to Capacitor's bare bridge (`window.Capacitor.nativePromise`). It does not rely on `@capacitor/core` being bundled, which is why `registerPlugin` and `isNativePlatform` cannot be assumed. MENU prints what it can see when the native side is not found.

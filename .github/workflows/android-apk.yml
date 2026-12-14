@@ -29,7 +29,7 @@ jobs:
           # native "save to phone gallery" plugin (WebView cannot download blobs or share files)
           JAVA_DIR=android/app/src/main/java/app/filmstudio/camera
           mkdir -p "$JAVA_DIR"
-          cp native/PhotoSaverPlugin.java native/MainActivity.java "$JAVA_DIR/"
+          cp native/PhotoSaverPlugin.java native/FilmNativeBridge.java native/MainActivity.java "$JAVA_DIR/"
           # camera app icon: drop Capacitor's default adaptive layers, install ours (legacy + adaptive)
           RES=android/app/src/main/res
           rm -f $RES/drawable/ic_launcher_background.xml $RES/drawable-v24/ic_launcher_foreground.xml

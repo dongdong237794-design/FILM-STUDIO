@@ -17,7 +17,7 @@ import { useLooks } from "../lib/looks";
 import { canvasToBlob, developPhoto, grabFrame, grabStill } from "../film/process";
 import { formatDateStamp } from "../film/compose";
 import { NEUTRAL_ADJUST, type DevelopSettings, type EffectToggles, type PhotoRecord, type RollState } from "../types";
-import { formatEV, nativePing, uid, useObjectURL } from "../lib/util";
+import { formatEV, inWebView, nativeDiag, nativePing, uid, useObjectURL } from "../lib/util";
 
 export interface CameraPrefs {
   /** Built-in preset id, or "look:<id>" for a look imported from a photo. */
@@ -398,7 +398,7 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
   useEffect(() => {
     if (!fxOpen) return;
     let live = true;
-    void nativePing().then((r) => live && setNativeInfo(r));
+    void nativePing().then((r) => live && setNativeInfo(r ?? (inWebView() ? "MISSING " + nativeDiag() : null)));
     return () => {
       live = false;
     };
@@ -857,8 +857,8 @@ export function CameraScreen({ prefs, setPrefs, roll, lastThumb, photoCount, act
         </p>
         {nativeInfo && (
           <p className="mt-1 break-words text-center font-mono text-[10px] text-umber" data-testid="native-info">
-            {nativeInfo.startsWith("ERROR") ? "แอปส่วน Android ใช้งานไม่ได้: " : "แอป Android พร้อมบันทึกลงแกลเลอรี · "}
-            {nativeInfo.replace(/^ERROR /, "")}
+            {nativeInfo.startsWith("ERROR") || nativeInfo.startsWith("MISSING") ? "แอปส่วน Android ใช้งานไม่ได้: " : "แอป Android พร้อมบันทึกลงแกลเลอรี · "}
+            {nativeInfo.replace(/^(ERROR|MISSING) /, "")}
           </p>
         )}
       </Sheet>
