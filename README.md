@@ -119,3 +119,23 @@ The launcher icon (a film camera, original artwork) lives in `native/icons/` as 
 ### How the web layer finds the native side
 
 The Android app exposes `window.FilmNative` (a plain WebView JavaScript interface, `native/FilmNativeBridge.java`). If it is missing, the web layer falls back to Capacitor's bare bridge (`window.Capacitor.nativePromise`). It does not rely on `@capacitor/core` being bundled, which is why `registerPlugin` and `isNativePlatform` cannot be assumed. MENU prints what it can see when the native side is not found.
+
+## Colour science (film looks)
+
+Each film is a set of numbers in `src/film/presets.ts`, applied by one pipeline (WebGL, with an identical CPU fallback):
+white balance → 3×3 channel mix → contrast around a pivot with toe and a long highlight shoulder → saturation that
+falls off in deep shadows and bright highlights (film saturation peaks in the mid-tones) → six hue bands (red,
+orange/skin, yellow, green, cyan, blue; each with hue shift, saturation and density) → split-toning → grain / halation / bloom.
+
+The traits each stock should show were taken from published reviews and manufacturer descriptions (Portra 400: warm
+reserved skin, soft contrast, olive greens; Gold 200: yellow cast, strong reds/greens; Ektar 100: very saturated,
+deep blacks; Pro 400H: pale, minty greens, cool shadows; Classic Chrome: muted, cool shadows, hard tone; 800T:
+tungsten balance so cool in daylight, red halation; instant: pink highlights, green shadows, narrow range).
+These are my reading of those descriptions, not densitometer data, so treat them as a look, not a calibration.
+
+Tools (Node + Playwright, no network):
+
+- `node tools/probe.mjs [preset…]` runs a chart of known patches (greys, three skin tones, foliage, sky, primaries) through the real pipeline and prints in→out RGB, hue and saturation.
+- `node tools/grade-spec.mjs` checks every preset against the traits above (black/white level, colour cast, skin hue, saturation, …). Currently 59/59.
+- `node tools/contact.mjs out.png` renders `tests/fixtures/scene.png` through every film into a contact sheet.
+- `node tools/distinct.mjs` prints the closest pairs of films (e2e requires distance > 25).

@@ -52,7 +52,7 @@ function link(gl: GL, frag: string, uniforms: string[]): Program {
 const FILM_UNIFORMS = [
   "uSrc", "uBlur", "uLut", "uLutAmt", "uCrop", "uMirror", "uRes", "uExposure", "uWB", "uMatrix", "uBright", "uHigh", "uShad",
   "uContrast", "uPivot", "uToe", "uShoulder", "uFade", "uWhite", "uSat", "uBandHue", "uBandWidth", "uBandShift",
-  "uBandSat", "uBandLum", "uShadowTint", "uHighTint", "uGrain", "uGrainPx", "uVignette", "uHalation", "uHalColor",
+  "uBandSat", "uBandLum", "uBandHueB", "uBandWidthB", "uBandShiftB", "uBandSatB", "uBandLumB", "uSatEnds", "uShadowTint", "uHighTint", "uGrain", "uGrainPx", "uVignette", "uHalation", "uHalColor",
   "uBloom", "uLeak", "uLeakPos", "uLeakA", "uLeakB", "uSeed", "uTime",
 ];
 
@@ -269,11 +269,17 @@ export class FilmGL {
     gl.uniform1f(L.uFade, u.fade);
     gl.uniform1f(L.uWhite, u.white);
     gl.uniform1f(L.uSat, u.saturation);
-    gl.uniform3fv(L.uBandHue, u.bandHue);
-    gl.uniform3fv(L.uBandWidth, u.bandWidth);
-    gl.uniform3fv(L.uBandShift, u.bandShift);
-    gl.uniform3fv(L.uBandSat, u.bandSat);
-    gl.uniform3fv(L.uBandLum, u.bandLum);
+    gl.uniform3fv(L.uBandHue, u.bandHue.slice(0, 3));
+    gl.uniform3fv(L.uBandWidth, u.bandWidth.slice(0, 3));
+    gl.uniform3fv(L.uBandShift, u.bandShift.slice(0, 3));
+    gl.uniform3fv(L.uBandSat, u.bandSat.slice(0, 3));
+    gl.uniform3fv(L.uBandLum, u.bandLum.slice(0, 3));
+    gl.uniform3fv(L.uBandHueB, u.bandHue.slice(3, 6));
+    gl.uniform3fv(L.uBandWidthB, u.bandWidth.slice(3, 6));
+    gl.uniform3fv(L.uBandShiftB, u.bandShift.slice(3, 6));
+    gl.uniform3fv(L.uBandSatB, u.bandSat.slice(3, 6));
+    gl.uniform3fv(L.uBandLumB, u.bandLum.slice(3, 6));
+    gl.uniform2fv(L.uSatEnds, u.satEnds);
     gl.uniform3fv(L.uShadowTint, u.shadowTint);
     gl.uniform3fv(L.uHighTint, u.highlightTint);
     gl.uniform1f(L.uGrain, u.grain);

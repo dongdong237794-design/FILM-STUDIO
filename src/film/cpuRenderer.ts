@@ -14,7 +14,7 @@ const smooth = (a: number, b: number, x: number) => {
 const lumaOf = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 const soft = (x: number, s: number) => {
   if (x <= s) return x;
-  const k = 1 - s;
+  const k = 4 * (1 - s);
   return s + k * (1 - Math.exp(-(x - s) / k));
 };
 /** Linear lookup in a 256 x 1 RGBA table, like the GPU does. */
@@ -204,22 +204,30 @@ export function renderCPU(
 
       let [hh, ss, vv] = rgb2hsv(Math.min(1, r), Math.min(1, g), Math.min(1, b));
       let hd = hh * 360;
-      const w0 = bandW(hd, u.bandHue[0], u.bandWidth[0]);
-      const w1 = bandW(hd, u.bandHue[1], u.bandWidth[1]);
-      const w2 = bandW(hd, u.bandHue[2], u.bandWidth[2]);
+      let shiftSum = 0;
+      let satMul = 1;
+      let lumOff = 0;
       const gate = smooth(0.04, 0.3, ss);
-      hd += (w0 * u.bandShift[0] + w1 * u.bandShift[1] + w2 * u.bandShift[2]) * gate;
-      const satMul = 1 + w0 * (u.bandSat[0] - 1) + w1 * (u.bandSat[1] - 1) + w2 * (u.bandSat[2] - 1);
-      const lumOff = (w0 * u.bandLum[0] + w1 * u.bandLum[1] + w2 * u.bandLum[2]) * gate;
+      for (let k = 0; k < 6; k++) {
+        const w = bandW(hd, u.bandHue[k], u.bandWidth[k]);
+        shiftSum += w * u.bandShift[k];
+        satMul += w * (u.bandSat[k] - 1);
+        lumOff += w * u.bandLum[k];
+      }
+      hd += shiftSum * gate;
+      lumOff *= gate;
       hh = fract(hd / 360 + 1);
       ss = Math.min(1, Math.max(0, ss * satMul));
       vv = Math.min(1, Math.max(0, vv + lumOff));
       [r, g, b] = hsv2rgb(hh, ss, vv);
 
       l = lumaOf(r, g, b);
-      r = l + (r - l) * u.saturation;
-      g = l + (g - l) * u.saturation;
-      b = l + (b - l) * u.saturation;
+      const satL =
+        u.saturation *
+        (1 + (u.satEnds[0] - 1) * (1 - smooth(0.05, 0.45, l)) + (u.satEnds[1] - 1) * smooth(0.55, 0.97, l));
+      r = l + (r - l) * satL;
+      g = l + (g - l) * satL;
+      b = l + (b - l) * satL;
       const smk = 1 - smooth(0, 0.55, l);
       const hmk = smooth(0.45, 1, l);
       r += u.shadowTint[0] * smk + u.highlightTint[0] * hmk;

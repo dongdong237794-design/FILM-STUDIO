@@ -77,6 +77,12 @@ uniform vec3 uBandWidth;
 uniform vec3 uBandShift;
 uniform vec3 uBandSat;
 uniform vec3 uBandLum;
+uniform vec3 uBandHueB;
+uniform vec3 uBandWidthB;
+uniform vec3 uBandShiftB;
+uniform vec3 uBandSatB;
+uniform vec3 uBandLumB;
+uniform vec2 uSatEnds;
 uniform vec3 uShadowTint;
 uniform vec3 uHighTint;
 
@@ -110,9 +116,11 @@ float bandW(float h, float center, float width) {
   float d = abs(mod(h - center + 540.0, 360.0) - 180.0);
   return 1.0 - smoothstep(0.0, width, d);
 }
+// Highlight shoulder: linear up to s, then a long gentle roll-off. Scene white (1.0) lands just under paper white
+// instead of being crushed, so whites stay clean while bright mid-tones still compress like film.
 float soft(float x, float s) {
   if (x <= s) return x;
-  float k = 1.0 - s;
+  float k = 4.0 * (1.0 - s);
   return s + k * (1.0 - exp(-(x - s) / k));
 }
 float hash(vec2 p) {
@@ -163,10 +171,14 @@ void main() {
   float w0 = bandW(h, uBandHue.x, uBandWidth.x);
   float w1 = bandW(h, uBandHue.y, uBandWidth.y);
   float w2 = bandW(h, uBandHue.z, uBandWidth.z);
+  float w3 = bandW(h, uBandHueB.x, uBandWidthB.x);
+  float w4 = bandW(h, uBandHueB.y, uBandWidthB.y);
+  float w5 = bandW(h, uBandHueB.z, uBandWidthB.z);
   float satGate = smoothstep(0.04, 0.3, hsv.y);
-  h += (w0 * uBandShift.x + w1 * uBandShift.y + w2 * uBandShift.z) * satGate;
-  float satMul = 1.0 + w0 * (uBandSat.x - 1.0) + w1 * (uBandSat.y - 1.0) + w2 * (uBandSat.z - 1.0);
-  float lumOff = (w0 * uBandLum.x + w1 * uBandLum.y + w2 * uBandLum.z) * satGate;
+  h += (w0 * uBandShift.x + w1 * uBandShift.y + w2 * uBandShift.z + w3 * uBandShiftB.x + w4 * uBandShiftB.y + w5 * uBandShiftB.z) * satGate;
+  float satMul = 1.0 + w0 * (uBandSat.x - 1.0) + w1 * (uBandSat.y - 1.0) + w2 * (uBandSat.z - 1.0)
+    + w3 * (uBandSatB.x - 1.0) + w4 * (uBandSatB.y - 1.0) + w5 * (uBandSatB.z - 1.0);
+  float lumOff = (w0 * uBandLum.x + w1 * uBandLum.y + w2 * uBandLum.z + w3 * uBandLumB.x + w4 * uBandLumB.y + w5 * uBandLumB.z) * satGate;
   hsv.x = fract(h / 360.0 + 1.0);
   hsv.y = clamp(hsv.y * satMul, 0.0, 1.0);
   hsv.z = clamp(hsv.z + lumOff, 0.0, 1.0);
@@ -174,7 +186,10 @@ void main() {
 
   // 6. Global saturation + split toning.
   l = luma(c);
-  c = mix(vec3(l), c, uSat);
+  float endsLo = 1.0 - smoothstep(0.05, 0.45, l);
+  float endsHi = smoothstep(0.55, 0.97, l);
+  float satL = uSat * (1.0 + (uSatEnds.x - 1.0) * endsLo + (uSatEnds.y - 1.0) * endsHi);
+  c = mix(vec3(l), c, satL);
   float sMask = 1.0 - smoothstep(0.0, 0.55, l);
   float hMask = smoothstep(0.45, 1.0, l);
   c += uShadowTint * sMask + uHighTint * hMask;

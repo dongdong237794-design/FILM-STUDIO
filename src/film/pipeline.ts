@@ -21,11 +21,14 @@ export interface FilmUniforms {
   fade: number;
   white: number;
   saturation: number;
-  bandHue: RGB;
-  bandWidth: RGB;
-  bandShift: RGB;
-  bandSat: RGB;
-  bandLum: RGB;
+  /** Six hue bands (red, orange/skin, yellow, green, cyan/teal, blue) laid out as parallel arrays. */
+  bandHue: number[];
+  bandWidth: number[];
+  bandShift: number[];
+  bandSat: number[];
+  bandLum: number[];
+  /** Saturation multiplier at the deep-shadow end and at the highlight end (film saturation peaks in the mid-tones). */
+  satEnds: [number, number];
   shadowTint: RGB; // luma-neutral offset, already scaled by amount
   highlightTint: RGB;
   grain: number; // 0..1
@@ -70,6 +73,7 @@ export function rng(seed: number) {
 }
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+
 
 export function resolveUniforms(s: DevelopSettings): FilmUniforms {
   const p = getPreset(s.preset);
@@ -133,11 +137,12 @@ export function resolveUniforms(s: DevelopSettings): FilmUniforms {
     fade,
     white,
     saturation,
-    bandHue: [p.bands[0].hue, p.bands[1].hue, p.bands[2].hue],
-    bandWidth: [p.bands[0].width, p.bands[1].width, p.bands[2].width],
-    bandShift: [p.bands[0].shift, p.bands[1].shift, p.bands[2].shift],
-    bandSat: [p.bands[0].sat, p.bands[1].sat, p.bands[2].sat],
-    bandLum: [p.bands[0].lum, p.bands[1].lum, p.bands[2].lum],
+    bandHue: p.bands.map((b) => b.hue),
+    bandWidth: p.bands.map((b) => b.width),
+    bandShift: p.bands.map((b) => b.shift),
+    bandSat: p.bands.map((b) => b.sat),
+    bandLum: p.bands.map((b) => b.lum),
+    satEnds: [p.satShadow, p.satHigh],
     shadowTint,
     highlightTint,
     grain: clamp(grain, 0, 1),
