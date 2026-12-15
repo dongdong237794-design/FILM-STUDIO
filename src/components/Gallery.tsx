@@ -59,7 +59,7 @@ function Thumb({
       aria-pressed={selecting ? selected : undefined}
       aria-label={`ภาพที่ ${photo.frameNo} ${presetInfo(photo.settings).name}`}
     >
-      <span className={`relative block aspect-square w-full overflow-hidden rounded-[3px] bg-espresso transition ${selected ? "ring-2 ring-amber ring-offset-2 ring-offset-night" : ""}`}>
+      <span className={`relative block aspect-square w-full overflow-hidden rounded-[3px] bg-espresso transition ${selected ? "ring-2 ring-inset ring-amber" : ""}`}>
         {url && <img src={url} alt="" loading="lazy" draggable={false} className={`h-full w-full object-cover transition duration-300 group-hover:scale-[1.03] ${selected ? "opacity-70" : ""}`} />}
         {selecting && (
           <span
@@ -226,7 +226,7 @@ export function Gallery({ skin, photos, onOpen, onBack, onDeleteMany, notify }: 
           ))}
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-[max(16px,env(safe-area-inset-left))] pb-[calc(24px+env(safe-area-inset-bottom))]">
+      <div className="min-h-0 flex-1 overflow-y-auto px-[max(16px,env(safe-area-inset-left))] pb-[calc(28px+env(safe-area-inset-bottom))] pt-4">
         {photos.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
             <Camera size={36} strokeWidth={1.25} className="text-sand" />
@@ -239,8 +239,8 @@ export function Gallery({ skin, photos, onOpen, onBack, onDeleteMany, notify }: 
           rolls.map((r, ri) => {
             const first = r.items[r.items.length - 1].p;
             return (
-              <section key={r.id} className="mb-6">
-                <div className="mb-2 flex items-baseline justify-between gap-2 border-b border-paper/10 pb-1.5">
+              <section key={r.id} className="mb-8">
+                <div className="mb-3.5 flex items-center justify-between gap-2 border-b border-paper/10 pb-2.5">
                   <h2 className="font-mono text-[11px] font-semibold tracking-wider text-amber">ROLL {String(rolls.length - ri).padStart(2, "0")}</h2>
                   <span className="thai flex min-w-0 items-center gap-2 text-[11px] text-sand">
                     <span className="truncate">
@@ -261,7 +261,7 @@ export function Gallery({ skin, photos, onOpen, onBack, onDeleteMany, notify }: 
                     )}
                   </span>
                 </div>
-                <div className="grid grid-cols-3 gap-x-2 gap-y-3 sm:grid-cols-4 md:grid-cols-6">
+                <div className="grid grid-cols-3 gap-x-3.5 gap-y-5 sm:grid-cols-4 md:grid-cols-6">
                   {r.items.map(({ p, i }) => (
                     <Thumb key={p.id} photo={p} selecting={selecting} selected={picked.has(p.id)} onOpen={() => onOpen(i)} onToggle={() => toggle(p.id)} onHold={() => hold(p.id)} />
                   ))}
