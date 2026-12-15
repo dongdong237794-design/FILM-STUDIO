@@ -119,6 +119,28 @@ export default function App() {
     [notify],
   );
 
+  /** Delete several photos at once. Resolves true when all of them are gone. */
+  const onDeleteMany = useCallback(
+    async (list: PhotoRecord[]) => {
+      const gone: string[] = [];
+      for (const p of list) {
+        try {
+          await photoDB.delete(p.id);
+          gone.push(p.id);
+        } catch {
+          /* keep going, report below */
+        }
+      }
+      if (gone.length) {
+        const set = new Set(gone);
+        setPhotos((cur) => cur.filter((x) => !set.has(x.id)));
+      }
+      notify(gone.length === list.length ? `ลบ ${gone.length} รูปแล้ว` : `ลบได้ ${gone.length} จาก ${list.length} รูป`);
+      return gone.length === list.length;
+    },
+    [notify],
+  );
+
   const onSaveEdit = useCallback(async (p: PhotoRecord) => {
     await photoDB.put(p);
     setPhotos((list) => list.map((x) => (x.id === p.id ? p : x)));
@@ -202,7 +224,7 @@ export default function App() {
           notify={notify}
         />
       </div>
-      {view === "gallery" && <Gallery photos={photos} skin={skin} onOpen={(i) => setViewer(i)} onBack={() => setView("camera")} />}
+      {view === "gallery" && <Gallery photos={photos} skin={skin} onOpen={(i) => setViewer(i)} onBack={() => setView("camera")} onDeleteMany={onDeleteMany} notify={notify} />}
       {viewer !== null && photos[viewer] && (
         <Viewer
           photos={photos}

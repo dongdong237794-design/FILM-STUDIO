@@ -2,6 +2,7 @@ package app.filmstudio.camera;
 
 import android.app.Activity;
 import android.content.ContentResolver;
+import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.net.Uri;
@@ -16,6 +17,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
 
 /**
  * Plain WebView JavaScript interface (window.FilmNative). It does not depend on the Capacitor
@@ -108,6 +110,60 @@ public class FilmNativeBridge {
             final Intent send = new Intent(Intent.ACTION_SEND);
             send.setType(mime);
             send.putExtra(Intent.EXTRA_STREAM, uri);
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            activity.runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    activity.startActivity(Intent.createChooser(send, "ส่งต่อ / บันทึกรูป"));
+                }
+            });
+            return "ok";
+        } catch (Exception e) {
+            return err(e);
+        }
+    }
+
+    private static String safeName(String name) {
+        String n = name == null ? "film.jpg" : new File(name).getName();
+        n = n.replaceAll("[^\\p{L}\\p{N}._-]", "_");
+        return n.isEmpty() ? "film.jpg" : n;
+    }
+
+    /** Keeps a received picture in the cache folder under its file name, ready for shareStaged (several pictures at once). */
+    @JavascriptInterface
+    public String stage(String id, String name) {
+        File f = part(id);
+        if (!f.exists()) return "ERR:no data";
+        try {
+            File out = new File(activity.getCacheDir(), safeName(name));
+            try (InputStream in = new FileInputStream(f); OutputStream os = new FileOutputStream(out)) {
+                copy(in, os);
+            }
+            f.delete();
+            return "ok";
+        } catch (Exception e) {
+            return err(e);
+        }
+    }
+
+    /** Opens one share sheet for all staged pictures. names: file names separated by newlines. */
+    @JavascriptInterface
+    public String shareStaged(String names, String mime) {
+        try {
+            final ArrayList<Uri> uris = new ArrayList<Uri>();
+            for (String n : names.split("\n")) {
+                if (n.isEmpty()) continue;
+                File out = new File(activity.getCacheDir(), safeName(n));
+                if (out.exists()) uris.add(FileProvider.getUriForFile(activity, activity.getPackageName() + ".fileprovider", out));
+            }
+            if (uris.isEmpty()) return "ERR:no data";
+            final Intent send = new Intent(uris.size() == 1 ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE);
+            send.setType(mime);
+            if (uris.size() == 1) send.putExtra(Intent.EXTRA_STREAM, uris.get(0));
+            else send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+            ClipData clip = ClipData.newRawUri("", uris.get(0));
+            for (int i = 1; i < uris.size(); i++) clip.addItem(new ClipData.Item(uris.get(i)));
+            send.setClipData(clip);
             send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             activity.runOnUiThread(new Runnable() {
                 @Override

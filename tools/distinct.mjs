@@ -21,5 +21,6 @@ const stats = await page.evaluate(async (b64) => {
 await browser.close();
 const rows = [];
 for (let i = 0; i < stats.length; i++) for (let j = i + 1; j < stats.length; j++) rows.push([Math.sqrt(stats[i].v.reduce((s, v, k) => s + (v - stats[j].v[k]) ** 2, 0)), `${stats[i].id} vs ${stats[j].id}`]);
+for (const id of ['portra-400','alpine-frost']) { const v = stats.find((x) => x.id === id).v; console.log(id, 'sky B-R', (v[2] - v[0]).toFixed(0)); }
 rows.sort((a, b) => a[0] - b[0]);
 rows.slice(0, 5).forEach(([d, n]) => console.log(d.toFixed(1).padStart(6), n));

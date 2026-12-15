@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { ChevronLeft, ChevronRight, Download, Pencil, Share2, Trash2, X } from "lucide-react";
 import type { PhotoRecord } from "../types";
 import { presetInfo } from "../film/selection";
-import { canShareFiles, downloadBlob, errText, isNativeApp, fileName, formatBytes, formatEV, shareBlob, thaiDate, useObjectURL } from "../lib/util";
+import { canShareFiles, downloadBlob, errText, isNativeApp, saveErrorText, fileName, formatBytes, formatEV, shareBlob, thaiDate, useObjectURL } from "../lib/util";
 import { Confirm } from "./ui";
 import { screenVars, skinFor } from "../film/skins";
 import { ssLabel } from "../camera/manual";
@@ -94,12 +94,12 @@ export function Viewer({ photos, index, onIndex, onClose, onEdit, onDelete, noti
 
 
   const download = async () => {
+    notify("กำลังดาวน์โหลด");
     try {
-      const r = await downloadBlob(photo.processed, fileName(photo));
-      notify(r.where === "gallery" ? `บันทึกแล้ว · ${r.path ?? "Pictures/Film Studio"} (เปิดแอปแกลเลอรี > อัลบั้ม Film Studio)` : "กำลังดาวน์โหลดภาพที่ล้างฟิล์มแล้ว");
+      await downloadBlob(photo.processed, fileName(photo));
+      notify("ดาวน์โหลดเสร็จแล้ว");
     } catch (e) {
-      const m = errText(e);
-      notify(m === "android-too-old" ? "Android รุ่นนี้เก่าเกินไปสำหรับบันทึกอัตโนมัติ ใช้ปุ่มส่งต่อแทน" : m === "storage-denied" ? "ไม่ได้รับอนุญาตให้บันทึกรูป ลองใหม่แล้วกดอนุญาต หรือใช้ปุ่มส่งต่อ" : `บันทึกไม่สำเร็จ: ${m} · ลองปุ่มส่งต่อ`);
+      notify(saveErrorText(e));
     }
   };
   const share = async () => {

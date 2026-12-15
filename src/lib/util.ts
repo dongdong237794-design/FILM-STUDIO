@@ -26,7 +26,8 @@ export function fileName(p: PhotoRecord) {
   const d = new Date(p.settings.takenAt);
   const pad = (n: number) => String(n).padStart(2, "0");
   const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
-  const preset = presetInfo(p.settings).name.replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
+  // ASCII only: browsers and share targets can turn a Thai/emoji file name into plain "download" or reject it.
+  const preset = presetInfo(p.settings).name.replace(/[^A-Za-z0-9]+/g, "") || "Look";
   return `FILMSTUDIO_${stamp}_${preset}_${pad(p.frameNo)}A.jpg`;
 }
 
@@ -50,6 +51,10 @@ interface PhotoSaverApi {
   append(o: { id: string; data: string; first: boolean }): Promise<void>;
   commit(o: { id: string; name: string; mime: string }): Promise<{ uri?: string; path?: string } | void>;
   share(o: { id: string; name: string; mime: string }): Promise<void>;
+  /** Keep a received picture under its file name so several can be shared together. */
+  stage(o: { id: string; name: string }): Promise<void>;
+  /** One share sheet for every staged picture (names separated by newlines). */
+  shareStaged(o: { names: string; mime: string }): Promise<void>;
 }
 
 /** window.FilmNative: a plain WebView JavaScript interface added by MainActivity (strings in, strings out). */
@@ -58,6 +63,8 @@ interface FilmNativeJs {
   append(id: string, first: string, data: string): string;
   commit(id: string, name: string, mime: string): string;
   share(id: string, name: string, mime: string): string;
+  stage(id: string, name: string): string;
+  shareStaged(names: string, mime: string): string;
 }
 /** What Capacitor's native bridge puts on window.Capacitor even when @capacitor/core is not bundled. */
 type CapacitorGlobal = {
@@ -85,6 +92,8 @@ function viaJsInterface(js: FilmNativeJs): PhotoSaverApi {
       return { path: r.replace(/^OK:/, "") };
     },
     share: async (o) => void check(js.share(o.id, o.name, o.mime)),
+    stage: async (o) => void check(js.stage(o.id, o.name)),
+    shareStaged: async (o) => void check(js.shareStaged(o.names, o.mime)),
   };
 }
 
@@ -97,6 +106,8 @@ function viaCapacitor(cap: CapacitorGlobal): PhotoSaverApi | null {
       append: (o) => call("append", o) as Promise<void>,
       commit: (o) => call("commit", o) as Promise<{ path?: string }>,
       share: (o) => call("share", o) as Promise<void>,
+      stage: (o) => call("stage", o) as Promise<void>,
+      shareStaged: (o) => call("shareStaged", o) as Promise<void>,
     };
   }
   if (typeof cap.registerPlugin === "function") return cap.registerPlugin("PhotoSaver") as PhotoSaverApi;
@@ -210,6 +221,52 @@ export async function shareBlob(blob: Blob, name: string): Promise<"shared" | "c
   } catch (e) {
     return (e as DOMException)?.name === "AbortError" ? "cancelled" : "unsupported";
   }
+}
+
+export interface NamedBlob {
+  blob: Blob;
+  name: string;
+}
+
+/** Share several pictures in one go (one share sheet). */
+export async function shareBlobs(items: NamedBlob[]): Promise<"shared" | "cancelled" | "unsupported"> {
+  if (items.length === 1) return shareBlob(items[0].blob, items[0].name);
+  const native = nativeSaver();
+  if (native) {
+    for (const it of items) {
+      const id = await sendToNative(native, it.blob);
+      await native.stage({ id, name: it.name });
+    }
+    await native.shareStaged({ names: items.map((i) => i.name).join("\n"), mime: "image/jpeg" });
+    return "shared";
+  }
+  try {
+    const files = items.map((i) => new File([i.blob], i.name, { type: i.blob.type || "image/jpeg" }));
+    if (!navigator.canShare?.({ files })) return "unsupported";
+    await navigator.share({ files, title: "Film Studio" });
+    return "shared";
+  } catch (e) {
+    return (e as DOMException)?.name === "AbortError" ? "cancelled" : "unsupported";
+  }
+}
+
+/** Save several pictures one after another, reporting how many are done. */
+export async function downloadBlobs(items: NamedBlob[], onProgress?: (done: number, total: number) => void): Promise<void> {
+  const native = !!nativeSaver();
+  for (let i = 0; i < items.length; i++) {
+    await downloadBlob(items[i].blob, items[i].name);
+    onProgress?.(i + 1, items.length);
+    // A browser may refuse a burst of downloads, so leave a short gap between them.
+    if (!native && i < items.length - 1) await new Promise((r) => setTimeout(r, 350));
+  }
+}
+
+/** Short Thai reason for a failed save, with what to try next. */
+export function saveErrorText(e: unknown): string {
+  const m = errText(e);
+  if (m === "android-too-old") return "Android รุ่นนี้เก่าเกินไป ใช้ปุ่มส่งต่อแทน";
+  if (m === "storage-denied") return "ไม่ได้รับอนุญาตให้บันทึก ลองใหม่แล้วกดอนุญาต";
+  return `ดาวน์โหลดไม่สำเร็จ: ${m}`;
 }
 
 export const canShareFiles = () => {

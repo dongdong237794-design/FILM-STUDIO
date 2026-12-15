@@ -139,3 +139,11 @@ Tools (Node + Playwright, no network):
 - `node tools/grade-spec.mjs` checks every preset against the traits above (black/white level, colour cast, skin hue, saturation, …). Currently 59/59.
 - `node tools/contact.mjs out.png` renders `tests/fixtures/scene.png` through every film into a contact sheet.
 - `node tools/distinct.mjs` prints the closest pairs of films (e2e requires distance > 25).
+
+## Selecting many photos
+
+In the gallery tap **เลือก** (or press and hold a photo) to select. Tap photos to toggle them, **เลือกทั้งม้วน** picks a whole roll, **เลือกทั้งหมด** picks everything.
+The bottom bar then offers **ดาวน์โหลด**, **ส่งต่อ** (one share sheet for all photos) and **ลบ** (asks first). Messages are short:
+"กำลังดาวน์โหลด" → "ดาวน์โหลดเสร็จแล้ว". In the Android app the share sheet for several photos uses two extra native methods,
+`stage` (keep a received picture under its name) and `shareStaged` (one ACTION_SEND_MULTIPLE), on both `window.FilmNative` and the Capacitor plugin.
+Saved file names are ASCII only (`FILMSTUDIO_<date>_<film>_<frame>A.jpg`) because some browsers turn a Thai file name into plain "download".

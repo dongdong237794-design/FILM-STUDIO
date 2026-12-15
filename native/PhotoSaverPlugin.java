@@ -1,6 +1,7 @@
 package app.filmstudio.camera;
 
 import android.Manifest;
+import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -24,6 +25,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
 
 /**
  * Saves pictures from the web layer into the phone gallery (Pictures/Film Studio) through MediaStore,
@@ -190,6 +192,63 @@ public class PhotoSaverPlugin extends Plugin {
             Intent send = new Intent(Intent.ACTION_SEND);
             send.setType(mime);
             send.putExtra(Intent.EXTRA_STREAM, uri);
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            getActivity().startActivity(Intent.createChooser(send, "ส่งต่อ / บันทึกรูป"));
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(msg(e));
+        }
+    }
+
+    private static String safeName(String name) {
+        String n = name == null ? "film.jpg" : new File(name).getName();
+        n = n.replaceAll("[^\\p{L}\\p{N}._-]", "_");
+        return n.isEmpty() ? "film.jpg" : n;
+    }
+
+    /** Keeps a received picture in the cache folder under its file name, ready for shareStaged. */
+    @PluginMethod
+    public void stage(PluginCall call) {
+        File f = part(call.getString("id"));
+        if (!f.exists()) {
+            call.reject("no data");
+            return;
+        }
+        try {
+            File out = new File(getContext().getCacheDir(), safeName(call.getString("name", "film.jpg")));
+            try (InputStream in = new FileInputStream(f); OutputStream os = new FileOutputStream(out)) {
+                copy(in, os);
+            }
+            f.delete();
+            call.resolve();
+        } catch (Exception e) {
+            call.reject(msg(e));
+        }
+    }
+
+    /** One share sheet for all staged pictures. names: file names separated by newlines. */
+    @PluginMethod
+    public void shareStaged(PluginCall call) {
+        String names = call.getString("names", "");
+        String mime = call.getString("mime", "image/jpeg");
+        try {
+            ArrayList<Uri> uris = new ArrayList<Uri>();
+            for (String n : names.split("\n")) {
+                if (n.isEmpty()) continue;
+                File out = new File(getContext().getCacheDir(), safeName(n));
+                if (out.exists()) uris.add(FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", out));
+            }
+            if (uris.isEmpty()) {
+                call.reject("no data");
+                return;
+            }
+            Intent send = new Intent(uris.size() == 1 ? Intent.ACTION_SEND : Intent.ACTION_SEND_MULTIPLE);
+            send.setType(mime);
+            if (uris.size() == 1) send.putExtra(Intent.EXTRA_STREAM, uris.get(0));
+            else send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+            ClipData clip = ClipData.newRawUri("", uris.get(0));
+            for (int i = 1; i < uris.size(); i++) clip.addItem(new ClipData.Item(uris.get(i)));
+            send.setClipData(clip);
             send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             getActivity().startActivity(Intent.createChooser(send, "ส่งต่อ / บันทึกรูป"));
             call.resolve();

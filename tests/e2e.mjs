@@ -917,7 +917,7 @@ console.log("\n[21] Android app: save to the phone's gallery (window.FilmNative 
   await pg.waitForFunction(() => window.__saved.length === 1, null, { timeout: 8000 });
   const saved = await pg.evaluate(() => window.__saved[0]);
   ok(/\.jpg$/.test(saved.name) && saved.mime === "image/jpeg" && saved.head === "/9j/" && saved.len > 1000, "native side receives a JPEG with a proper name", JSON.stringify(saved));
-  ok(/Pictures\/Film Studio\/.*\.jpg/.test(await pg.locator('[data-testid="toast"]').textContent()), "toast names the album and file");
+  ok((await pg.locator('[data-testid="toast"]').textContent()).trim() === "ดาวน์โหลดเสร็จแล้ว", "toast is short: ดาวน์โหลดเสร็จแล้ว");
   ok((await pg.evaluate(() => window.__chunks.length)) >= 1, "picture is sent to the native side in pieces");
   await pg.click('[data-testid="viewer-share"]');
   await pg.waitForFunction(() => window.__shared.length === 1, null, { timeout: 8000 });
@@ -961,6 +961,120 @@ console.log("\n[22] Android app: only Capacitor's bare bridge exists (no @capaci
   await pg.click('[data-testid="viewer-download"]');
   await pg.waitForFunction(() => window.__calls.includes("PhotoSaver.commit"), null, { timeout: 8000 });
   ok(true, "save goes through nativePromise");
+  await pg.close();
+}
+
+console.log("\n[23] Gallery: select many photos, then download / share / delete");
+{
+  const pg = await ctx.newPage();
+  await pg.addInitScript(() => {
+    window.__saved = [];
+    window.__staged = [];
+    window.__shared = [];
+    const parts = {};
+    window.FilmNative = {
+      ping: () => JSON.stringify({ sdk: 34, model: "Pixel Test" }),
+      append: (id, first, data) => { parts[id] = (first === "1" ? "" : parts[id] || "") + data; return "ok"; },
+      commit: (id, name) => { window.__saved.push(name); return "OK:Pictures/Film Studio/" + name; },
+      share: () => "ok",
+      stage: (id, name) => { window.__staged.push({ name, len: parts[id].length }); return "ok"; },
+      shareStaged: (names, mime) => { window.__shared.push({ names: names.split("\n"), mime }); return "ok"; },
+    };
+  });
+  pg.on("pageerror", (e) => errors.push("pageerror(select): " + e.message));
+  await pg.goto(BASE);
+  await pg.waitForFunction(() => document.querySelector('[data-testid="camera-status"]')?.textContent === "READY", null, { timeout: 20000 });
+  await pg.click('[data-testid="gallery-button"]');
+  await pg.waitForSelector('[data-testid="gallery-thumb"]');
+  const total = await pg.locator('[data-testid="gallery-thumb"]').count();
+  ok(total >= 6, "gallery has photos to select", `(${total})`);
+  ok((await pg.locator('[data-testid="select-bar"]').count()) === 0, "no action bar until selecting");
+  await pg.click('[data-testid="select-start"]');
+  ok((await pg.locator('[data-testid="select-bar"]').count()) === 1, "action bar appears in select mode");
+  ok(await pg.locator('[data-testid="select-download"]').isDisabled(), "actions are disabled with nothing selected");
+  await pg.locator('[data-testid="gallery-thumb"]').nth(0).click();
+  await pg.locator('[data-testid="gallery-thumb"]').nth(2).click();
+  await pg.locator('[data-testid="gallery-thumb"]').nth(3).click();
+  ok(/3/.test(await pg.locator('[data-testid="select-count"]').textContent()), "tapping photos selects them (3)");
+  await pg.locator('[data-testid="gallery-thumb"]').nth(2).click();
+  ok(/2/.test(await pg.locator('[data-testid="select-count"]').textContent()), "tapping again unselects (2)");
+  ok((await pg.locator('[data-testid="viewer"]').count()) === 0, "taps do not open the viewer while selecting");
+  await pg.click('[data-testid="select-all"]');
+  ok((await pg.locator('[data-testid="thumb-checked"]').count()) === total, "select all checks every photo");
+  await pg.click('[data-testid="select-all"]');
+  ok((await pg.locator('[data-testid="thumb-checked"]').count()) === 0, "select all again clears");
+  await pg.locator('[data-testid="select-roll"]').first().click();
+  ok((await pg.locator('[data-testid="thumb-checked"]').count()) >= 1, "select a whole roll");
+  await pg.click('[data-testid="select-all"]');
+  await pg.click('[data-testid="select-all"]');
+  // download two
+  await pg.locator('[data-testid="gallery-thumb"]').nth(0).click();
+  await pg.locator('[data-testid="gallery-thumb"]').nth(1).click();
+  await pg.click('[data-testid="select-download"]');
+  await pg.waitForFunction(() => window.__saved.length === 2, null, { timeout: 10000 });
+  ok(new Set(await pg.evaluate(() => window.__saved)).size === 2, "both photos are saved to the phone gallery under different names");
+  await pg.waitForFunction(() => document.querySelector('[data-testid="toast"]')?.textContent.trim() === "ดาวน์โหลดเสร็จแล้ว", null, { timeout: 5000 });
+  ok(true, "toast says ดาวน์โหลดเสร็จแล้ว");
+  ok((await pg.locator('[data-testid="select-bar"]').count()) === 0, "select mode ends after downloading");
+  // share three together
+  await pg.click('[data-testid="select-start"]');
+  for (const i of [0, 1, 2]) await pg.locator('[data-testid="gallery-thumb"]').nth(i).click();
+  await pg.click('[data-testid="select-share"]');
+  await pg.waitForFunction(() => window.__shared.length === 1, null, { timeout: 10000 });
+  const sh = await pg.evaluate(() => ({ s: window.__shared[0], st: window.__staged }));
+  ok(sh.s.names.length === 3 && sh.st.length === 3 && sh.st.every((x) => x.len > 1000), "share sends all 3 photos in ONE share sheet");
+  // long press starts selecting
+  await pg.locator('[data-testid="gallery-thumb"]').nth(4).hover();
+  await pg.mouse.down();
+  await sleep(700);
+  await pg.mouse.up();
+  ok(/1/.test(await pg.locator('[data-testid="select-count"]').textContent().catch(() => "")), "pressing and holding a photo starts selecting it");
+  ok((await pg.locator('[data-testid="viewer"]').count()) === 0, "long press does not also open the viewer");
+  await pg.click('[data-testid="select-cancel"]');
+  ok((await pg.locator('[data-testid="select-bar"]').count()) === 0, "✕ leaves select mode");
+  // delete two with confirmation
+  await pg.click('[data-testid="select-start"]');
+  await pg.locator('[data-testid="gallery-thumb"]').nth(0).click();
+  await pg.locator('[data-testid="gallery-thumb"]').nth(1).click();
+  await pg.click('[data-testid="select-delete"]');
+  ok((await pg.locator('[role="alertdialog"]').count()) === 1, "delete asks first");
+  await pg.locator('[role="alertdialog"] button', { hasText: /^ยกเลิก$/ }).click();
+  ok((await pg.locator('[data-testid="gallery-thumb"]').count()) === total, "cancel keeps the photos");
+  await pg.click('[data-testid="select-delete"]');
+  await pg.locator('[role="alertdialog"] button', { hasText: /^ลบ$/ }).click();
+  await pg.waitForFunction((n) => document.querySelectorAll('[data-testid="gallery-thumb"]').length === n, total - 2, { timeout: 8000 });
+  ok(true, "confirming deletes both photos");
+  ok((await pg.locator('[data-testid="toast"]').textContent()).includes("ลบ 2 รูปแล้ว"), "toast: ลบ 2 รูปแล้ว");
+  await pg.reload();
+  await pg.waitForFunction(() => document.querySelector('[data-testid="camera-status"]')?.textContent === "READY", null, { timeout: 20000 });
+  await pg.click('[data-testid="gallery-button"]');
+  await pg.waitForSelector('[data-testid="gallery-thumb"]');
+  ok((await pg.locator('[data-testid="gallery-thumb"]').count()) === total - 2, "deleted photos stay deleted after reload");
+  await pg.close();
+}
+
+console.log("\n[24] Gallery in a normal browser: several downloads");
+{
+  const pg = await ctx.newPage();
+  pg.on("pageerror", (e) => errors.push("pageerror(select-web): " + e.message));
+  await pg.addInitScript(() => {
+    const orig = HTMLAnchorElement.prototype.click;
+    window.__anchors = [];
+    HTMLAnchorElement.prototype.click = function () { window.__anchors.push({ d: this.download, t: this.href.slice(0, 20) }); return orig.apply(this, arguments); };
+  });
+  await pg.goto(BASE);
+  await pg.waitForFunction(() => document.querySelector('[data-testid="camera-status"]')?.textContent === "READY", null, { timeout: 20000 });
+  await pg.click('[data-testid="gallery-button"]');
+  await pg.waitForSelector('[data-testid="gallery-thumb"]');
+  const names = [];
+  pg.on("download", (d) => names.push(d.suggestedFilename()));
+  await pg.click('[data-testid="select-start"]');
+  await pg.locator('[data-testid="gallery-thumb"]').nth(0).click();
+  await pg.locator('[data-testid="gallery-thumb"]').nth(1).click();
+  await pg.locator('[data-testid="gallery-thumb"]').nth(2).click();
+  await pg.click('[data-testid="select-download"]');
+  await pg.waitForFunction(() => document.querySelector('[data-testid="toast"]')?.textContent.trim() === "ดาวน์โหลดเสร็จแล้ว", null, { timeout: 10000 });
+  ok(names.length === 3 && new Set(names).size === 3 && names.every((n) => /\.jpg$/.test(n)), "3 files are downloaded with different names", names.join(", ") + " :: " + JSON.stringify(await pg.evaluate(() => window.__anchors)));
   await pg.close();
 }
 
