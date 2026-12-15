@@ -169,7 +169,7 @@ const stats = await page.evaluate(async () => {
       const l = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
       lo = Math.min(lo, l); hi = Math.max(hi, l);
     }
-    out.push({ preset: p.settings.preset, frame: p.frameNo, w: p.width, h: p.height, mean: [r / n, g / n, b / n].map(Math.round), sat: +(sat / n).toFixed(3), lo: Math.round(lo), hi: Math.round(hi), sky: reg(10, 8, 40, 28), skin: reg(52, 50, 68, 62), grass: reg(4, 78, 30, 88), size: p.processed.size });
+    out.push({ preset: p.settings.preset, frame: p.frameNo, w: p.width, h: p.height, mean: [r / n, g / n, b / n].map(Math.round), sat: +(sat / n).toFixed(3), lo: Math.round(lo), hi: Math.round(hi), sky: reg(44, 4, 76, 16), skin: reg(52, 50, 68, 62), grass: reg(4, 78, 30, 88), size: p.processed.size });
   }
   return out;
 });
@@ -420,7 +420,7 @@ const newest = async (n = 0) =>
     const d = x.getImageData(0, 0, 120, 90).data;
     const reg = (x0, y0, x1, y1) => { let r = 0, g = 0, b = 0, k = 0; for (let yy = y0; yy < y1; yy++) for (let xx = x0; xx < x1; xx++) { const i = (yy * 120 + xx) * 4; r += d[i]; g += d[i + 1]; b += d[i + 2]; k++; } return [r / k, g / k, b / k].map(Math.round); };
     const ls = []; for (let i = 0; i < d.length; i += 4) ls.push(0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]); ls.sort((a, b) => a - b);
-    return { preset: p.settings.preset, look: p.settings.look ? { name: p.settings.look.name, strength: p.settings.look.strength } : null, w: p.width, sky: reg(10, 8, 40, 28), skin: reg(52, 50, 68, 62), grass: reg(4, 78, 30, 88), spread: ls[Math.floor(ls.length * 0.9)] - ls[Math.floor(ls.length * 0.1)] };
+    return { preset: p.settings.preset, look: p.settings.look ? { name: p.settings.look.name, strength: p.settings.look.strength } : null, w: p.width, sky: reg(44, 4, 76, 16), skin: reg(52, 50, 68, 62), grass: reg(4, 78, 30, 88), spread: ls[Math.floor(ls.length * 0.9)] - ls[Math.floor(ls.length * 0.1)] };
   }, n);
 const dist = (a, b) => Math.sqrt([...a.sky, ...a.skin, ...a.grass].reduce((s, v, k) => s + (v - [...b.sky, ...b.skin, ...b.grass][k]) ** 2, 0));
 const photoCount = () =>

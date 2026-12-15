@@ -15,7 +15,7 @@ const stats = await page.evaluate(async (b64) => {
     const c = document.createElement("canvas"); c.width = 120; c.height = 90; const x = c.getContext("2d"); x.drawImage(o, 0, 0, 120, 90);
     const d = x.getImageData(0, 0, 120, 90).data;
     const reg = (x0, y0, x1, y1) => { let r = 0, g = 0, b = 0, k = 0; for (let y = y0; y < y1; y++) for (let xx = x0; xx < x1; xx++) { const i = (y * 120 + xx) * 4; r += d[i]; g += d[i + 1]; b += d[i + 2]; k++; } return [r / k, g / k, b / k]; };
-    return { id, v: [...reg(10, 8, 40, 28), ...reg(52, 50, 68, 62), ...reg(4, 78, 30, 88)] };
+    return { id, v: [...reg(44, 4, 76, 16), ...reg(52, 50, 68, 62), ...reg(4, 78, 30, 88)] };
   });
 }, b64);
 await browser.close();
